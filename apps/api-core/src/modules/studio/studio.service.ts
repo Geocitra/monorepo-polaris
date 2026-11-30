@@ -16,8 +16,8 @@ import {
   subscriptions,
 } from '@polaris/database';
 import { ContentPublication, SubdomainSlug, CanonicalUrl } from '@polaris/core-domain';
-import { ContentStatus, AssetType, SubscriptionStatus } from '@polaris/shared-types';
-import { PromptRefinerService } from '@polaris/ai-engine';
+import { ContentStatus, AssetType, SubscriptionStatus, isInfographicArchetype, type StudioTemplateOptionDto } from '@polaris/shared-types';
+import { PromptRefinerService, PosterBlueprintRepository } from '@polaris/ai-engine';
 import {
   GenerateArticleRequestDto,
   UpdateDraftArticleDto,
@@ -74,11 +74,41 @@ export class StudioService {
     return await this.generatorService.getJobStatus(jobId, tenantId);
   }
 
+  async listVisualTemplates(format?: 'poster' | 'infographic'): Promise<StudioTemplateOptionDto[]> {
+    const catalog = await PosterBlueprintRepository.getActiveCatalog();
+    return catalog
+      .map((bp): StudioTemplateOptionDto => {
+        const isInfo = isInfographicArchetype(bp.archetype) || bp.id.startsWith('INF-');
+        const fmt: 'poster' | 'infographic' = isInfo ? 'infographic' : 'poster';
+        const folder = isInfo ? 'infografis' : 'poster';
+        const slots = Array.isArray((bp.slotManifest as any)?.visualSlots)
+          ? (bp.slotManifest as any).visualSlots.length
+          : 1;
+        return {
+          blueprintId: bp.id,
+          archetype: bp.archetype,
+          format: fmt,
+          name: bp.name,
+          description: bp.description,
+          thumbnailUrl: `/templates/${folder}/${encodeURIComponent(bp.referenceFile)}`,
+          visualSlotCount: Math.max(1, slots),
+          tags: Array.isArray(bp.tags) ? bp.tags : [],
+        };
+      })
+      .filter((t) => !format || t.format === format);
+  }
+
   async regenerateArticlePoster(
     tenantId: string,
     articleId: string,
     prompt?: string,
-    options?: { visualFormat?: 'poster' | 'infographic'; forcedArchetype?: string }
+    options?: {
+      visualFormat?: 'poster' | 'infographic';
+      forcedBlueprintId?: string;
+      forcedArchetype?: string;
+      layoutVariant?: number;
+      partialRevision?: boolean;
+    }
   ) {
     return await this.generatorService.regenerateArticlePoster(tenantId, articleId, prompt, options);
   }
@@ -240,7 +270,12 @@ export class StudioService {
       const [existingMedia] = await db
         .select()
         .from(mediaAssets)
-        .where(eq(mediaAssets.publicationId, existingPublication.id))
+        .where(
+          and(
+            eq(mediaAssets.publicationId, existingPublication.id),
+            eq(mediaAssets.assetType, AssetType.INFOGRAPHIC_PNG),
+          ),
+        )
         .limit(1);
 
       if (existingMedia) {

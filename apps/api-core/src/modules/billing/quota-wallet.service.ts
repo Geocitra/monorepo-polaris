@@ -532,17 +532,28 @@ export class QuotaWalletService {
             id: contentPublications.id,
             slug: contentPublications.slug,
             quotaCostDeducted: contentPublications.quotaCostDeducted,
+            generationCheckpoints: contentPublications.generationCheckpoints,
           })
           .from(contentPublications)
           .where(eq(contentPublications.id, publicationId))
           .limit(1);
 
+        const checkpoints = (pub?.generationCheckpoints as Record<string, unknown>) || {};
         refundCost = pub?.quotaCostDeducted ?? 1;
-        if (refundCost <= 0) {
+        if (refundCost <= 0 || checkpoints.quotaRefunded === true) {
           return { refundedCost: 0, remainingQuota: 0 };
         }
         resolvedRefCode = pub?.slug ? `WEB-${pub.slug.slice(0, 40)}` : `WEB-${publicationId.slice(0, 8)}`;
         resolvedChannel = QuotaConsumptionChannel.WEB_STUDIO;
+
+        await tx
+          .update(contentPublications)
+          .set({
+            quotaCostDeducted: 0,
+            generationCheckpoints: { ...checkpoints, quotaRefunded: true },
+            updatedAt: new Date(),
+          })
+          .where(eq(contentPublications.id, publicationId));
       }
 
       const [wallet] = await tx
@@ -571,7 +582,21 @@ export class QuotaWalletService {
         .where(eq(tenantQuotaWallets.id, wallet.id));
 
       const ledgerId = await this.ensureCurrentMonthLedgerId(tx, tenantId);
-      const currentWeek = getCurrentWibWeeklyPeriod(now);
+      let resolvedWeeklyPeriod = getCurrentWibWeeklyPeriod(now);
+      if (publicationId || briefId) {
+        const [origTx] = await tx
+          .select({ weeklyQuotaPeriod: tenantQuotaTransactions.weeklyQuotaPeriod })
+          .from(tenantQuotaTransactions)
+          .where(
+            publicationId
+              ? eq(tenantQuotaTransactions.publicationId, publicationId)
+              : eq(tenantQuotaTransactions.briefId, briefId!),
+          )
+          .limit(1);
+        if (origTx?.weeklyQuotaPeriod) {
+          resolvedWeeklyPeriod = origTx.weeklyQuotaPeriod;
+        }
+      }
 
       const txType = isCancelledByClient
         ? QuotaTransactionType.REFUND_CANCELLED
@@ -586,7 +611,7 @@ export class QuotaWalletService {
         activityType: params.activityType || 'QUOTA_REFUND',
         requestId: params.requestId || null,
         channel: resolvedChannel,
-        weeklyQuotaPeriod: currentWeek,
+        weeklyQuotaPeriod: resolvedWeeklyPeriod,
         referenceCode: resolvedRefCode,
         transactionType: txType,
         amountDelta: refundCost,

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { usePromptAutocomplete } from '@/hooks/usePromptAutocomplete';
+import { useStudioTemplates } from '@/hooks/useStudioTemplates';
 import {
   Send,
   Sparkles,
@@ -57,13 +58,6 @@ const STYLE_OPTIONS = [
   },
 ];
 
-const ASPECT_RATIOS: { id: AspectRatio; label: string; desc: string; iconShape: string }[] = [
-  { id: '4:5', label: '4:5', desc: 'Feed Instagram / Poster Resmi (1080x1350)', iconShape: 'w-3.5 h-4.5' },
-  { id: '1:1', label: '1:1', desc: 'Feed Persegi / Carousel (1080x1080)', iconShape: 'w-4 h-4' },
-  { id: '9:16', label: '9:16', desc: 'Story / Reels / TikTok (1080x1920)', iconShape: 'w-3 h-5' },
-  { id: '16:9', label: '16:9', desc: 'Landscape / Banner Web (1920x1080)', iconShape: 'w-5 h-3' },
-];
-
 const SUGGESTIONS = [
   'Kondisi jalan rusak dan upaya perbaikan PUPR di Sukabumi',
   'Pemberian bibit padi dan pupuk subsidi bagi kelompok tani',
@@ -76,16 +70,6 @@ const REVISION_CHIPS = [
   'Perjelas elemen data dan angka statistiknya',
   'Beri suasana lebih hangat dan ramah warga',
   'Tingkatkan kesan resmi dan wibawa kebijakan',
-];
-
-const POSTER_STYLE_FAMILIES = [
-  { id: 'AUTO', label: '✨ Otomatis (AI Art Director)', desc: 'AI memilih gaya poster terbaik sesuai isi topik' },
-  { id: 'KINETIC_MOTION', label: '⚡ Kinetic Hero', desc: 'Tipografi raksasa ekspresif & kontras tinggi ala Fly High' },
-  { id: 'POP_MAGAZINE_COLLAGE', label: '🖍️ Highlight Zine', desc: 'Judul stabilo miring & kolase stiker editorial' },
-  { id: 'STREET_JOURNALISM', label: '📰 Risograph Brutalist', desc: 'Bingkai tegas, blok kontras & kolase dokumenter' },
-  { id: 'SWISS_DUOTONE_EDITORIAL', label: '📐 Minimal Manifesto', desc: 'Ruang negatif lega, watermark angka & grid Swiss' },
-  { id: 'STATEMENT_PROFILE', label: '🏛️ Magazine Cover', desc: 'Sampul majalah klasik, kutipan tebal & fokus wibawa' },
-  { id: 'RETRO_CAMPAIGN', label: '📜 Vintage Chronicle', desc: 'Bingkai arsip retro & tiket sorotan klasik' },
 ];
 
 export function InfographicPromptBar({
@@ -115,6 +99,7 @@ export function InfographicPromptBar({
   };
 
   const isPoster = selectedStyle === 'poster';
+  const { templates: posterTemplates } = useStudioTemplates('poster');
 
   const { ghostSuffix, acceptGhost, clearGhost } = usePromptAutocomplete({
     endpoint: '/studio/prompt-autocomplete',
@@ -169,48 +154,6 @@ export function InfographicPromptBar({
           </div>
         </div>
       </div>
-
-      {/* KATALOG GAYA POSTER EKSPRESIF (ATM PINTEREST) */}
-      {isPoster && onArchetypeChange && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Gaya Desain Poster (ATM Referensi):
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {POSTER_STYLE_FAMILIES.map((fam) => {
-              const active = (selectedArchetype || 'AUTO') === fam.id;
-              return (
-                <button
-                  key={fam.id}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => onArchetypeChange(fam.id)}
-                  title={fam.desc}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${active
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                    : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
-                    }`}
-                >
-                  {fam.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* KATALOG 12 TEMPLATE INFOGRAFIS TERKURASI */}
-      {selectedStyle === 'infographic' && onArchetypeChange && (
-        <InfographicTemplateSelector
-          selectedArchetype={selectedArchetype}
-          onSelectArchetype={onArchetypeChange}
-          selectedLayoutVariant={selectedLayoutVariant}
-          onSelectLayoutVariant={onLayoutVariantChange}
-          disabled={loading}
-        />
-      )}
 
       {/* INPUT FORM */}
       <form onSubmit={(e) => onSubmit(e)} className="space-y-3">
@@ -345,6 +288,90 @@ export function InfographicPromptBar({
           </div>
         </div>
       </form>
+
+      {/* KATALOG 22 TEMPLATE POSTER (DI BAWAH TEXT PROMPT) */}
+      {isPoster && onArchetypeChange && (
+        <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Pilih Referensi Desain Poster ({posterTemplates.length || 22} Template 4:5):
+            </span>
+            {selectedArchetype !== 'AUTO' && (
+              <button
+                type="button"
+                onClick={() => onArchetypeChange('AUTO')}
+                className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                Reset ke Otomatis
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => onArchetypeChange('AUTO')}
+              className={`group relative aspect-[4/5] w-full rounded-2xl overflow-hidden bg-slate-900 text-left transition-all cursor-pointer ${
+                (selectedArchetype || 'AUTO') === 'AUTO'
+                  ? 'ring-2 ring-blue-600 ring-offset-2 dark:ring-offset-slate-900 shadow-md'
+                  : 'hover:opacity-95'
+              }`}
+            >
+              <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900">
+                <Sparkles className="h-6 w-6 text-slate-300 group-hover:scale-110 transition-transform" />
+              </div>
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-3 pt-8">
+                <span className="text-xs font-bold text-white leading-tight block">
+                  Otomatis (AI)
+                </span>
+              </div>
+            </button>
+
+            {posterTemplates.map((tpl) => {
+              const active = selectedArchetype === tpl.blueprintId || selectedArchetype === tpl.archetype;
+              return (
+                <button
+                  key={tpl.blueprintId}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onArchetypeChange(tpl.blueprintId)}
+                  title={`${tpl.name} — ${tpl.description}`}
+                  className={`group relative aspect-[4/5] w-full rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 text-left transition-all cursor-pointer ${
+                    active
+                      ? 'ring-2 ring-blue-600 ring-offset-2 dark:ring-offset-slate-900 shadow-md'
+                      : 'hover:shadow-md'
+                  }`}
+                >
+                  <img
+                    src={tpl.thumbnailUrl}
+                    alt={tpl.name}
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    loading="lazy"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-3 pt-10">
+                    <span className="text-xs font-bold text-white line-clamp-2 leading-tight drop-shadow-xs">
+                      {tpl.name}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* KATALOG 12 TEMPLATE INFOGRAFIS TERKURASI (DI BAWAH TEXT PROMPT) */}
+      {selectedStyle === 'infographic' && onArchetypeChange && (
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <InfographicTemplateSelector
+            selectedArchetype={selectedArchetype}
+            onSelectArchetype={onArchetypeChange}
+            selectedLayoutVariant={selectedLayoutVariant}
+            onSelectLayoutVariant={onLayoutVariantChange}
+            disabled={loading}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,6 @@
-import { pgTable, varchar, text, integer, boolean, timestamp, jsonb, index } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, integer, boolean, timestamp, jsonb, index } from 'drizzle-orm/pg-core';
+import { tenantMembers } from './identity.js';
+import { contentPublications } from './content.js';
 
 /**
  * Tabel studio_ai_critic_logs: Menyimpan riwayat audit kualitas mandiri (Self-Critic) AI
@@ -8,8 +10,10 @@ export const studioAiCriticLogs = pgTable(
   'studio_ai_critic_logs',
   {
     id: varchar('id', { length: 100 }).primaryKey(),
-    tenantId: varchar('tenant_id', { length: 100 }),
-    publicationId: varchar('publication_id', { length: 100 }),
+    tenantId: uuid('tenant_id').references(() => tenantMembers.id, { onDelete: 'cascade' }),
+    publicationId: uuid('publication_id').references(() => contentPublications.id, {
+      onDelete: 'set null',
+    }),
     jobId: varchar('job_id', { length: 100 }),
     archetype: varchar('archetype', { length: 60 }).notNull(),
     layoutVariant: integer('layout_variant').default(0),

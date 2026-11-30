@@ -7,7 +7,7 @@ import {
   studioAiCriticLogs,
   withTenantContext,
 } from '@polaris/database';
-import { OpenAIAIEngineAdapter, PosterVisionCritic } from '@polaris/ai-engine';
+import { OpenAIAIEngineAdapter, PosterVisionCritic, VisualBriefParser } from '@polaris/ai-engine';
 import {
   CloudflareR2StorageAdapter,
   ChromiumPosterCompositor,
@@ -36,12 +36,19 @@ export interface SynthesizePosterOptions {
   dapilName: string;
   visualFormat?: 'poster' | 'infographic';
   isStandaloneVisual?: boolean;
+  forcedBlueprintId?: string;
   forcedArchetype?: string;
   excludeBlueprintId?: string;
   layoutVariant?: number;
   enableImg2ImgPass?: boolean;
   img2ImgDenoisingStrength?: number;
   variationKey?: string;
+  reuseRawCanvasUrl?: string;
+  reuseBlueprintId?: string;
+  reuseArchetype?: string;
+  reuseLayout?: any;
+  reuseMutation?: any;
+  reuseImagePrompt?: string;
   operatorId?: string;
   channel?: string;
   requestId?: string;
@@ -84,12 +91,19 @@ export class StudioPosterSynthesizerService {
       dapilName,
       visualFormat,
       isStandaloneVisual = false,
+      forcedBlueprintId,
       forcedArchetype,
       excludeBlueprintId,
       layoutVariant,
       enableImg2ImgPass,
       img2ImgDenoisingStrength,
       variationKey,
+      reuseRawCanvasUrl,
+      reuseBlueprintId,
+      reuseArchetype,
+      reuseLayout,
+      reuseMutation,
+      reuseImagePrompt,
       operatorId,
       channel = 'WEB_STUDIO',
       requestId,
@@ -136,20 +150,80 @@ export class StudioPosterSynthesizerService {
         );
       }
 
-      // 3. AI Art-Collage ATM Canvas & Copy Generator
-      console.log(
-        `[StudioVisualSynthesizer] Menjalankan Art-Collage ATM Pipeline (${visualLabel}, isInfographic=${isInfographic})...`
-      );
-      let artCollage = await aiEngine.generateArtCollagePoster({
-        topic: cleanTopic,
-        groundedContextSummary: cleanContextSummary,
-        forcedArchetype: (forcedArchetype as any) || undefined,
-        excludeBlueprintId,
-        isInfographic,
-        tenantBrandHex,
+      // 2b. Ekstraksi preferensi desain user dari prompt (warna, gaya, objek wajib)
+      const parsedBrief = await VisualBriefParser.parse({
+        prompt: cleanTopic,
+        explicitFormat: isInfographic ? 'infographic' : 'poster',
         tenantId,
-        variationKey: variationKey || `${publicationId}:${jobId}`,
       });
+
+      // 3. AI Art-Collage ATM Canvas & Copy Generator (atau Revisi Parsial di atas rawCanvasUrl)
+      let artCollage: any = null;
+      if (reuseRawCanvasUrl) {
+        try {
+          const rawRes = await fetch(reuseRawCanvasUrl);
+          if (rawRes.ok) {
+            const rawBuf = Buffer.from(await rawRes.arrayBuffer());
+            if (rawBuf.length > 0) {
+              const targetArchetype = (forcedArchetype || reuseArchetype || 'POP_OUT_HERO') as any;
+              const updatedCopy = await aiEngine.synthesizeArtCollageCopyOnly({
+                topic: cleanTopic,
+                groundedContextSummary: cleanContextSummary,
+                archetype: targetArchetype,
+                tenantId,
+              });
+              const basePalette = reuseMutation?.palette || {
+                accentHex: tenantBrandHex || '#DC2626',
+                secondaryHex: '#0F172A',
+              };
+              const finalPalette = parsedBrief.paletteOverride || basePalette;
+              artCollage = {
+                imageBuffer: rawBuf,
+                imageMimeType: 'image/webp',
+                archetype: targetArchetype,
+                blueprintId: reuseBlueprintId || 'PARTIAL_REVISION',
+                referenceFile: '',
+                usedStyleReference: false,
+                mutation: {
+                  ...(reuseMutation || {}),
+                  palette: finalPalette,
+                },
+                copy: updatedCopy,
+                layout: reuseLayout || { textTone: 'DARK' },
+                imagePrompt: reuseImagePrompt || cleanTopic,
+                imageProvider: 'reuse-raw-canvas',
+              };
+              console.log(
+                `[StudioVisualSynthesizer] Revisi Parsial: memakai ulang rawCanvasUrl (0 panggilan image AI).`
+              );
+            }
+          }
+        } catch (reuseErr: any) {
+          console.warn(
+            `[StudioVisualSynthesizer] Gagal memuat rawCanvasUrl untuk revisi parsial, fallback ke generate baru: ${reuseErr?.message}`
+          );
+        }
+      }
+
+      if (!artCollage) {
+        console.log(
+          `[StudioVisualSynthesizer] Menjalankan Art-Collage ATM Pipeline (${visualLabel}, isInfographic=${isInfographic})...`
+        );
+        artCollage = await aiEngine.generateArtCollagePoster({
+          topic: cleanTopic,
+          groundedContextSummary: cleanContextSummary,
+          forcedBlueprintId,
+          forcedArchetype: (forcedArchetype as any) || undefined,
+          excludeBlueprintId,
+          isInfographic,
+          tenantBrandHex,
+          tenantId,
+          variationKey: variationKey || `${publicationId}:${jobId}`,
+          paletteOverride: parsedBrief.paletteOverride,
+          styleDirection: parsedBrief.styleDirection,
+          mustIncludeObjects: parsedBrief.mustIncludeObjects,
+        });
+      }
 
       // 4. Resolusi identitas jabatan, signature, headerTag & varian layout yang konsisten
       const roleIdentity = StudioContextHelper.resolveSignatureAndHeader(member, dapilName);
@@ -178,6 +252,7 @@ export class StudioPosterSynthesizerService {
         editionTag: roleIdentity.editionTag,
         textToneHint: artCollage.layout.textTone,
         archetype: artCollage.archetype,
+        slotManifest: artCollage.slotManifest,
         layoutVariant: chosenVariant,
       });
 
@@ -185,8 +260,8 @@ export class StudioPosterSynthesizerService {
       let posterSizeBytes: number = composed.sizeBytes;
       let img2ImgMetadata: Record<string, any> | null = null;
 
-      // 6. Img2Img Pass-through / Ambient Texture Baking
-      if (enableImg2ImgPass !== false) {
+      // 6. Img2Img Pass-through / Ambient Texture Baking (hanya aktif jika diminta eksplisit)
+      if (enableImg2ImgPass === true) {
         if (onProgress) {
           await onProgress(
             `Mematangkan pencahayaan ambient & tekstur kertas ${visualLabel}...`,
@@ -250,9 +325,10 @@ export class StudioPosterSynthesizerService {
         }
       }
 
-      // 7. Autonomous AI Vision Critic & Auto-Repair Loop (khusus arketipe infografis padat)
+      // 7. Autonomous AI Vision Critic & Auto-Repair Loop (opt-in via env agar default tetap 1x generate)
       let criticLogged = false;
       if (
+        process.env.ENABLE_CRITIC_AUTO_REPAIR === 'true' &&
         isInfographic &&
         (artCollage.archetype === 'INFOGRAPHIC_NARRATIVE_WAVE' ||
           artCollage.archetype === 'INFOGRAPHIC_CHRONICLE_GRID' ||
@@ -338,6 +414,7 @@ export class StudioPosterSynthesizerService {
                 editionTag: roleIdentity.editionTag,
                 textToneHint: candidate2.layout.textTone,
                 archetype: candidate2.archetype,
+                slotManifest: candidate2.slotManifest,
                 layoutVariant: chosenVariant,
               });
 
@@ -540,7 +617,12 @@ export class StudioPosterSynthesizerService {
         await db
           .update(studioAiCriticLogs)
           .set({ finalImageUrl: finalPublicUrl })
-          .where(eq(studioAiCriticLogs.publicationId, publicationId))
+          .where(
+            and(
+              eq(studioAiCriticLogs.publicationId, publicationId),
+              eq(studioAiCriticLogs.jobId, jobId)
+            )
+          )
           .catch(() => null);
       }
 

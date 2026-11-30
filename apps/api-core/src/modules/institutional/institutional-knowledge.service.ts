@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
+  Optional,
   BadRequestException,
   NotFoundException,
   ForbiddenException,
@@ -17,7 +19,7 @@ import {
   asc,
   sql,
 } from '@polaris/database';
-import { CloudflareR2StorageAdapter } from '@polaris/storage';
+import { CloudflareR2StorageAdapter, ChromiumPosterCompositor } from '@polaris/storage';
 import {
   OrganizationUnitType,
   OrganizationMemberRole,
@@ -32,6 +34,7 @@ import {
   type InstitutionalSharedNoteDto,
   type InstitutionalAiAssistResponseDto,
   type CoordinatorChatResponseDto,
+  type CoordinatorChatVisualJobStatusDto,
   type CoordinatorChatMode,
   type CoordinatorGuidedQuestionDto,
   type CoordinatorLinkedActionDto,
@@ -49,6 +52,7 @@ import {
 import { DatahubService } from '../datahub/datahub.service.js';
 import { InstitutionalGovernanceService } from './institutional-governance.service.js';
 import { InstitutionalQuotaService } from './institutional-quota.service.js';
+import { RedisService } from '../redis/redis.service.js';
 import type {
   CreateSharedNoteRequestDto,
   InstitutionalDocumentUploadMetaDto,
@@ -63,11 +67,13 @@ import type {
 @Injectable()
 export class InstitutionalKnowledgeService {
   private readonly storageAdapter = new CloudflareR2StorageAdapter();
+  private readonly visualJobMemoryStore = new Map<string, CoordinatorChatVisualJobStatusDto>();
 
   constructor(
     private readonly governance: InstitutionalGovernanceService,
     private readonly datahubService: DatahubService,
-    private readonly quotaService: InstitutionalQuotaService
+    private readonly quotaService: InstitutionalQuotaService,
+    @Optional() private readonly redisService?: RedisService
   ) { }
 
   async uploadOfficialOrgSharedDocument(
@@ -1018,11 +1024,123 @@ export class InstitutionalKnowledgeService {
       InstitutionalQuotaFeatureScope.COORDINATOR_CHAT
     );
 
+    let sessionId = dto.sessionId?.trim() || '';
+
+    // Jalur Async Non-Blocking untuk mode IMAGE (menghindari HTTP timeout saat generate AI + Chromium)
+    if (dto.mode === 'IMAGE') {
+      if (sessionId) {
+        const [existingSession] = await db
+          .select({ id: institutionalChatSessions.id })
+          .from(institutionalChatSessions)
+          .where(
+            and(
+              eq(institutionalChatSessions.id, sessionId),
+              eq(institutionalChatSessions.organizationId, orgId),
+              eq(institutionalChatSessions.unitId, unitId),
+              eq(institutionalChatSessions.tenantId, tenantId)
+            )
+          )
+          .limit(1);
+        if (!existingSession) sessionId = '';
+      }
+
+      if (!sessionId) {
+        const sessionTitle =
+          cleanMessage.length > 80 ? `${cleanMessage.slice(0, 77)}...` : cleanMessage;
+        const [createdSession] = await db
+          .insert(institutionalChatSessions)
+          .values({
+            organizationId: orgId,
+            unitId,
+            tenantId,
+            title: sessionTitle,
+          })
+          .returning({ id: institutionalChatSessions.id });
+        sessionId = createdSession.id;
+      } else {
+        await db
+          .update(institutionalChatSessions)
+          .set({ lastMessageAt: new Date(), updatedAt: new Date() })
+          .where(eq(institutionalChatSessions.id, sessionId));
+      }
+
+      const [, assistantMsg] = await db
+        .insert(institutionalChatMessages)
+        .values([
+          {
+            sessionId,
+            role: 'user',
+            content: cleanMessage,
+            detectedMode: 'IMAGE',
+            routedAgents: [],
+            usedCitations: [],
+            generatedImageUrl: null,
+          },
+          {
+            sessionId,
+            role: 'assistant',
+            content: 'Sedang menyusun visual 4:5 (1080×1350)...',
+            detectedMode: 'IMAGE',
+            routedAgents: ['Desainer Visual & Infografis'],
+            usedCitations: [],
+            generatedImageUrl: null,
+          },
+        ])
+        .returning({ id: institutionalChatMessages.id });
+
+      const visualJobId = randomUUID();
+      const jobKey = this.buildVisualJobKey(orgId, unitId, tenantId, visualJobId);
+      const initialJobState: CoordinatorChatVisualJobStatusDto = {
+        jobId: visualJobId,
+        sessionId,
+        messageId: assistantMsg.id,
+        status: 'PROCESSING',
+        progress: 15,
+        step: 'Menyiapkan brief desain & copywriting...',
+      };
+      await this.saveVisualJobState(jobKey, initialJobState);
+
+      void this.runAsyncChatVisualJob({
+        jobKey,
+        visualJobId,
+        orgId,
+        unitId,
+        tenantId,
+        sessionId,
+        messageId: assistantMsg.id,
+        org,
+        unit,
+        cleanMessage,
+        dto,
+        sharedOnlyNotes,
+        lkpjContextSummary,
+        legislationContextSummary,
+      });
+
+      const updatedQuota = await this.quotaService.getMemberQuota(
+        orgId,
+        tenantId,
+        InstitutionalQuotaFeatureScope.COORDINATOR_CHAT
+      );
+
+      return {
+        sessionId,
+        assistantMessage: 'Sedang menyusun visual 4:5 (1080×1350)...',
+        routedAgents: ['Desainer Visual & Infografis'],
+        detectedMode: 'IMAGE',
+        generatedImageUrl: null,
+        usedCitations: [],
+        quotaRemainingWeekly: updatedQuota.remainingWeekly,
+        quotaWeeklyLimit: updatedQuota.weeklyLimit,
+        visualJobId,
+        visualJobStatus: 'PROCESSING',
+      };
+    }
+
     let chatResult: Awaited<
       ReturnType<typeof InstitutionalCoordinatorChatService.executeCoordinatorChat>
     >;
     let finalImageUrl: string | null = null;
-    let sessionId = dto.sessionId?.trim() || '';
 
     try {
       chatResult = await InstitutionalCoordinatorChatService.executeCoordinatorChat({
@@ -1050,12 +1168,40 @@ export class InstitutionalKnowledgeService {
         imageAspectRatio: dto.imageAspectRatio || '4:5',
         imageArchetype: dto.imageArchetype as any,
         unitSharedNotes: sharedOnlyNotes,
-        lkpjContextSummary,
-        legislationContextSummary,
+        lkpjContextSummary: lkpjContextSummary || undefined,
+        legislationContextSummary: legislationContextSummary || undefined,
       });
 
-      // Persistensikan gambar hasil Imagen ke Object Storage (@polaris/storage) jika tersedia
-      finalImageUrl = chatResult.generatedImageUrl || null;
+      // Komposisi tipografi & elemen grafis via ChromiumPosterCompositor (sama dengan Studio) lalu simpan ke Object Storage
+      const artPayload = (chatResult as any)._artCollagePayload;
+      if (artPayload?.imageBufferBase64) {
+        try {
+          const composed = await ChromiumPosterCompositor.compose({
+            canvasBuffer: Buffer.from(artPayload.imageBufferBase64, 'base64'),
+            secondaryCanvasBuffers: Array.isArray(artPayload.secondaryImageBuffersBase64)
+              ? artPayload.secondaryImageBuffersBase64.map((b64: string) => Buffer.from(b64, 'base64'))
+              : undefined,
+            copy: artPayload.copy,
+            zones: artPayload.layout,
+            palette: artPayload.palette,
+            signature: `${org.name} • ${unit.name}`,
+            headerTag: unit.name.toUpperCase(),
+            editionTag: org.regionName || 'EDISI INSTANSI',
+            textToneHint: artPayload.textTone,
+            archetype: artPayload.archetype,
+            slotManifest: artPayload.slotManifest,
+          });
+          finalImageUrl = `data:image/webp;base64,${composed.buffer.toString('base64')}`;
+        } catch (composeErr: any) {
+          console.warn(
+            `ChromiumPosterCompositor fallback ke kanvas mentah untuk chat B2B: ${composeErr?.message}`
+          );
+          finalImageUrl = chatResult.generatedImageUrl || null;
+        }
+        delete (chatResult as any)._artCollagePayload;
+      } else {
+        finalImageUrl = chatResult.generatedImageUrl || null;
+      }
       if (finalImageUrl) {
         finalImageUrl = await this.persistGeneratedChatImage(orgId, unitId, finalImageUrl);
       }
@@ -1163,9 +1309,9 @@ export class InstitutionalKnowledgeService {
     const linkedActions = this.buildLinkedActions(chatResult.detectedMode, Boolean(finalImageUrl));
     const postMissingGuide =
       !finalImageUrl &&
-      /(tidak memiliki akses|data.*belum tersedia|belum ada data|kumpulkan data|lengkapi data)/i.test(
-        chatResult.assistantMessage
-      )
+        /(tidak memiliki akses|data.*belum tersedia|belum ada data|kumpulkan data|lengkapi data)/i.test(
+          chatResult.assistantMessage
+        )
         ? this.buildMissingDataGuide(chatResult.detectedMode)
         : undefined;
 
@@ -1179,6 +1325,224 @@ export class InstitutionalKnowledgeService {
       linkedActions,
       guidedQuestion: postMissingGuide || undefined,
     };
+  }
+
+  private buildVisualJobKey(
+    orgId: string,
+    unitId: string,
+    tenantId: string,
+    jobId: string
+  ): string {
+    return `b2b:chat-visual-job:${orgId}:${unitId}:${tenantId}:${jobId}`;
+  }
+
+  private async saveVisualJobState(
+    jobKey: string,
+    state: CoordinatorChatVisualJobStatusDto
+  ): Promise<void> {
+    this.visualJobMemoryStore.set(jobKey, state);
+    try {
+      await this.redisService?.setJson(jobKey, state, 3600);
+    } catch {
+      // Fallback ke in-memory Map jika Redis tidak tersedia
+    }
+  }
+
+  async getCoordinatorChatVisualJobStatus(
+    orgId: string,
+    unitId: string,
+    tenantId: string,
+    jobId: string
+  ): Promise<CoordinatorChatVisualJobStatusDto> {
+    const jobKey = this.buildVisualJobKey(orgId, unitId, tenantId, jobId);
+    let state: CoordinatorChatVisualJobStatusDto | null = null;
+    try {
+      state = (await this.redisService?.getJson<CoordinatorChatVisualJobStatusDto>(jobKey)) || null;
+    } catch {
+      state = null;
+    }
+    if (!state) {
+      state = this.visualJobMemoryStore.get(jobKey) || null;
+    }
+    if (!state) {
+      throw new NotFoundException('Job visual chat tidak ditemukan atau telah kedaluwarsa.');
+    }
+    return state;
+  }
+
+  private async runAsyncChatVisualJob(params: {
+    jobKey: string;
+    visualJobId: string;
+    orgId: string;
+    unitId: string;
+    tenantId: string;
+    sessionId: string;
+    messageId: string;
+    org: any;
+    unit: any;
+    cleanMessage: string;
+    dto: CoordinatorChatRequestDto;
+    sharedOnlyNotes: any[];
+    lkpjContextSummary?: string | null;
+    legislationContextSummary?: string | null;
+  }): Promise<void> {
+    const {
+      jobKey,
+      visualJobId,
+      orgId,
+      unitId,
+      tenantId,
+      sessionId,
+      messageId,
+      org,
+      unit,
+      cleanMessage,
+      dto,
+      sharedOnlyNotes,
+      lkpjContextSummary,
+      legislationContextSummary,
+    } = params;
+
+    try {
+      await this.saveVisualJobState(jobKey, {
+        jobId: visualJobId,
+        sessionId,
+        messageId,
+        status: 'PROCESSING',
+        progress: 40,
+        step: 'Membuat aset visual AI (4:5) & menyusun naskah...',
+      });
+
+      const chatResult = await InstitutionalCoordinatorChatService.executeCoordinatorChat({
+        tenantId,
+        organizationId: org.id,
+        organizationName: org.name,
+        legislativeLevel: org.legislativeLevel,
+        regionName: org.regionName,
+        standingOrdersConfig: org.standingOrdersConfig || {},
+        activeUnitId: unit.id,
+        activeUnitCode: unit.code,
+        activeUnitName: unit.name,
+        activeUnitType: unit.unitType as OrganizationUnitType,
+        parentUnitName: unit.parentUnitName || null,
+        parentUnitType: (unit.parentUnitType as OrganizationUnitType) || null,
+        focusSectors: Array.isArray(unit.focusSectors) ? unit.focusSectors : [],
+        partnerOpds: Array.isArray(unit.partnerOpds) ? unit.partnerOpds : [],
+        message: cleanMessage,
+        mode: 'IMAGE',
+        history: dto.history || [],
+        selectedFileIds: dto.selectedFileIds,
+        includeOrgSharedDocuments: dto.includeOrgSharedDocuments ?? true,
+        includeNationalAndRegionalRegulations: dto.includeNationalAndRegionalRegulations ?? true,
+        imageAspectRatio: '4:5',
+        imageArchetype: dto.imageArchetype as any,
+        unitSharedNotes: sharedOnlyNotes,
+        lkpjContextSummary: lkpjContextSummary || undefined,
+        legislationContextSummary: legislationContextSummary || undefined,
+      });
+
+      await this.saveVisualJobState(jobKey, {
+        jobId: visualJobId,
+        sessionId,
+        messageId,
+        status: 'PROCESSING',
+        progress: 75,
+        step: 'Merender tipografi & layout Chromium (1080×1350)...',
+      });
+
+      let finalImageUrl: string | null = chatResult.generatedImageUrl || null;
+      const artPayload = (chatResult as any)._artCollagePayload;
+      if (artPayload?.imageBufferBase64) {
+        try {
+          const composed = await ChromiumPosterCompositor.compose({
+            canvasBuffer: Buffer.from(artPayload.imageBufferBase64, 'base64'),
+            secondaryCanvasBuffers: Array.isArray(artPayload.secondaryImageBuffersBase64)
+              ? artPayload.secondaryImageBuffersBase64.map((b64: string) => Buffer.from(b64, 'base64'))
+              : undefined,
+            copy: artPayload.copy,
+            zones: artPayload.layout,
+            palette: artPayload.palette,
+            signature: `${org.name} • ${unit.name}`,
+            headerTag: unit.name.toUpperCase(),
+            editionTag: org.regionName || 'EDISI INSTANSI',
+            textToneHint: artPayload.textTone,
+            archetype: artPayload.archetype,
+            slotManifest: artPayload.slotManifest,
+          });
+          finalImageUrl = `data:image/webp;base64,${composed.buffer.toString('base64')}`;
+        } catch (composeErr: any) {
+          console.warn(
+            `ChromiumPosterCompositor fallback ke kanvas mentah untuk chat B2B: ${composeErr?.message}`
+          );
+        }
+        delete (chatResult as any)._artCollagePayload;
+      }
+
+      if (finalImageUrl) {
+        finalImageUrl = await this.persistGeneratedChatImage(orgId, unitId, finalImageUrl);
+      }
+
+      await db
+        .update(institutionalChatMessages)
+        .set({
+          content: chatResult.assistantMessage,
+          generatedImageUrl: finalImageUrl,
+          routedAgents: chatResult.routedAgents || [],
+        })
+        .where(eq(institutionalChatMessages.id, messageId));
+
+      const linkedActions = this.buildLinkedActions('IMAGE', Boolean(finalImageUrl));
+
+      await this.governance.recordAudit({
+        organizationId: orgId,
+        unitId,
+        actorTenantId: tenantId,
+        action: 'COORDINATOR_CHAT_EXECUTION',
+        targetEntity: 'organization_units',
+        targetEntityId: unitId,
+        details: {
+          sessionId,
+          visualJobId,
+          detectedMode: 'IMAGE',
+          hasGeneratedImage: Boolean(finalImageUrl),
+        },
+      });
+
+      await this.saveVisualJobState(jobKey, {
+        jobId: visualJobId,
+        sessionId,
+        messageId,
+        status: 'COMPLETED',
+        progress: 100,
+        step: 'Visual 4:5 siap!',
+        generatedImageUrl: finalImageUrl,
+        assistantMessage: chatResult.assistantMessage,
+        linkedActions,
+      });
+    } catch (err: any) {
+      await this.quotaService
+        .refundGenerateQuota(orgId, tenantId, InstitutionalQuotaFeatureScope.COORDINATOR_CHAT)
+        .catch(() => { });
+
+      const errMsg = err?.message || 'Gagal memproses visual AI.';
+      await db
+        .update(institutionalChatMessages)
+        .set({
+          content: `Maaf, pembuatan visual gagal diproses (${errMsg}). Kuota chat mingguan Anda telah dikembalikan otomatis.`,
+        })
+        .where(eq(institutionalChatMessages.id, messageId))
+        .catch(() => { });
+
+      await this.saveVisualJobState(jobKey, {
+        jobId: visualJobId,
+        sessionId,
+        messageId,
+        status: 'FAILED',
+        progress: 100,
+        step: 'Gagal memproses visual.',
+        error: errMsg,
+      });
+    }
   }
 
   private buildLinkedActions(
@@ -1464,7 +1828,7 @@ export class InstitutionalKnowledgeService {
       const u = ((unitRes as any)?.rows?.[0] ?? (Array.isArray(unitRes) ? unitRes[0] : undefined)) as any;
       unitName = u?.name;
       if (Array.isArray(u?.focusSectors)) focusSectors = u.focusSectors;
-    } catch {}
+    } catch { }
 
     return await PromptAutocompleteService.complete({
       prefix,

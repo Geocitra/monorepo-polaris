@@ -138,6 +138,20 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return this.client.del(key);
   }
 
+  async setJson(key: string, value: unknown, ttlSeconds = 3600): Promise<void> {
+    await this.client.set(key, JSON.stringify(value), 'EX', ttlSeconds);
+  }
+
+  async getJson<T = unknown>(key: string): Promise<T | null> {
+    const raw = await this.client.get(key);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
   async incrementRateLimit(key: string, ttlSeconds: number): Promise<number> {
     if (!Number.isInteger(ttlSeconds) || ttlSeconds < 1) {
       throw new Error('Rate-limit TTL must be a positive integer.');

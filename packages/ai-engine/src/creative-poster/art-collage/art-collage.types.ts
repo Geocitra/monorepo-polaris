@@ -92,6 +92,7 @@ export interface ArtCollagePosterResult {
   imageMimeType: string;
   archetype: CreativePosterArchetype;
   blueprintId: string;
+  slotManifest?: any;
   referenceFile: string;
   usedStyleReference: boolean;
   mutation: ArtCollageMutation;

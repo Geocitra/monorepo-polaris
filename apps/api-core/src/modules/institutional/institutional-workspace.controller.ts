@@ -226,6 +226,22 @@ export class InstitutionalWorkspaceController {
     );
   }
 
+  @Get('orgs/:orgId/units/:unitId/coordinator-chat/jobs/:jobId')
+  @UseGuards(InstitutionalWorkspaceGuard)
+  async getCoordinatorChatVisualJobStatus(
+    @Param('orgId') orgId: string,
+    @Param('unitId') unitId: string,
+    @Param('jobId') jobId: string,
+    @CurrentTenant() user: AuthenticatedTenantPayload
+  ) {
+    return await this.knowledge.getCoordinatorChatVisualJobStatus(
+      orgId,
+      unitId,
+      user.tenantId,
+      jobId
+    );
+  }
+
   @Get('orgs/:orgId/units/:unitId/chat-sessions')
   @UseGuards(InstitutionalWorkspaceGuard)
   async listUnitChatSessions(

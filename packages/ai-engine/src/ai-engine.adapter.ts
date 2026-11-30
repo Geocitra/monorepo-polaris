@@ -402,6 +402,7 @@ export class OpenAIAIEngineAdapter implements ILLMProviderPort {
   public async generateArtCollagePoster(params: {
     topic: string;
     groundedContextSummary?: string;
+    forcedBlueprintId?: string;
     forcedArchetype?: CreativePosterArchetype;
     excludeBlueprintId?: string;
     tenantBrandHex?: string;
@@ -411,8 +412,23 @@ export class OpenAIAIEngineAdapter implements ILLMProviderPort {
     candidateIndex?: number;
     remedyPrompt?: string;
     reuseCopy?: any;
+    paletteOverride?: { accentHex: string; secondaryHex: string };
+    styleDirection?: string;
+    mustIncludeObjects?: string[];
+    userLockedCopy?: any;
+    enableMultiPhotoCollage?: boolean;
   }): Promise<ArtCollagePosterResult> {
     return ArtCollagePosterPipeline.generate(params);
+  }
+
+  public async synthesizeArtCollageCopyOnly(params: {
+    topic: string;
+    groundedContextSummary?: string;
+    archetype?: CreativePosterArchetype;
+    tenantId?: string;
+    userLockedCopy?: any;
+  }) {
+    return ArtCollagePosterPipeline.synthesizeCopyOnly(params);
   }
 
   public async applyImg2ImgPass(params: Img2ImgPassOptions): Promise<Img2ImgPassResult> {

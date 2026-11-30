@@ -484,6 +484,21 @@ export interface CoordinatorChatResponseDto {
   savedNoteId?: string | null;
   guidedQuestion?: CoordinatorGuidedQuestionDto | null;
   linkedActions?: CoordinatorLinkedActionDto[];
+  visualJobId?: string | null;
+  visualJobStatus?: 'PROCESSING' | 'COMPLETED' | 'FAILED' | null;
+}
+
+export interface CoordinatorChatVisualJobStatusDto {
+  jobId: string;
+  sessionId: string;
+  messageId: string;
+  status: 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  progress: number;
+  step: string;
+  generatedImageUrl?: string | null;
+  assistantMessage?: string;
+  linkedActions?: CoordinatorLinkedActionDto[];
+  error?: string | null;
 }
 
 export interface InstitutionalChatSessionDto {

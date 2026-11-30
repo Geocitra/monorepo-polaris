@@ -42,12 +42,13 @@ export class PosterBlueprintSelector {
       strictlyEnforceBrandColor,
     } = options;
 
-    // 1. Jika pemanggil memaksakan ID template tertentu secara eksplisit
+    // 1. Jika pemanggil memaksakan ID template tertentu secara eksplisit — DILARANG silent fallback
     if (forcedBlueprintId) {
       const explicitMatch = catalog.find((b) => b.id === forcedBlueprintId);
-      if (explicitMatch) {
-        return this.applyBrandColor(explicitMatch, forcedBrandHex, strictlyEnforceBrandColor);
+      if (!explicitMatch) {
+        throw new Error(`Template blueprint "${forcedBlueprintId}" tidak ditemukan di katalog aktif.`);
       }
+      return this.applyBrandColor(explicitMatch, forcedBrandHex, strictlyEnforceBrandColor);
     }
 
     // 2. Kumpulan awal seluruh katalog dengan isolasi tegas: Infografis vs Poster
@@ -78,12 +79,15 @@ export class PosterBlueprintSelector {
       }
     }
 
-    // Jika dipaksakan arketipe tertentu (yang sesuai dengan mode aktif)
+    // Jika dipaksakan arketipe tertentu (yang sesuai dengan mode aktif) — DILARANG silent fallback
     if (forcedArchetype) {
       const archetypePool = pool.filter((b) => b.archetype === forcedArchetype);
-      if (archetypePool.length > 0) {
-        pool = archetypePool;
+      if (archetypePool.length === 0) {
+        throw new Error(
+          `Template arketipe "${forcedArchetype}" tidak ditemukan atau tidak sesuai dengan mode ${isInfographicMode ? 'Infografis' : 'Poster'}.`
+        );
       }
+      pool = archetypePool;
     }
 
     // -------------------------------------------------------------------------

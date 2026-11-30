@@ -340,9 +340,20 @@ export default function InfografisStudioPage() {
           topic: `${prefix}: ${promptText}. STRICT CONSTRAINT: DO NOT generate any institutional logos, government emblems, regional seals, party logos, coat of arms, badges, or watermark symbols.`,
           comparisonRegion: profile?.electoralDistrict?.dapilName || 'Indonesia',
           generateDallePoster: true,
-          aspectRatio: submittedAspectRatio,
+          aspectRatio: '4:5',
           style: submittedStyle,
-          forcedArchetype: selectedArchetype && selectedArchetype !== 'AUTO' ? selectedArchetype : undefined,
+          forcedBlueprintId:
+            selectedArchetype &&
+            (selectedArchetype.startsWith('TPL-') || selectedArchetype.startsWith('INF-'))
+              ? selectedArchetype
+              : undefined,
+          forcedArchetype:
+            selectedArchetype &&
+            selectedArchetype !== 'AUTO' &&
+            !selectedArchetype.startsWith('TPL-') &&
+            !selectedArchetype.startsWith('INF-')
+              ? selectedArchetype
+              : undefined,
           layoutVariant: selectedLayoutVariant !== 'AUTO' ? selectedLayoutVariant : undefined,
           enableImg2ImgPass: true,
           img2ImgDenoisingStrength: 0.18,

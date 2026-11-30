@@ -54,9 +54,15 @@ export class StudioPosterRegenerationHandler {
       // 1. Resolusi profil tokoh dan wilayah
       const { member, dapilName } = await StudioContextHelper.resolveMemberAndRegion(tenantId);
 
-      // 2. Cek blueprint visual sebelumnya agar regenerasi menghasilkan variasi baru
+      // 2. Cek blueprint visual & rawCanvasUrl sebelumnya (untuk variasi baru atau revisi parsial)
       let lastBlueprintId: string | undefined;
       let previousVisualFormat: 'poster' | 'infographic' | undefined;
+      let previousRawCanvasUrl: string | undefined;
+      let previousArchetype: string | undefined;
+      let previousLayout: any;
+      let previousMutation: any;
+      let previousImagePrompt: string | undefined;
+
       const [existingAsset] = await withTenantContext(tenantId, async (tx) => {
         return await tx
           .select({ promptUsed: mediaAssets.promptUsed, assetType: mediaAssets.assetType })
@@ -77,11 +83,18 @@ export class StudioPosterRegenerationHandler {
         try {
           const parsed = JSON.parse(existingAsset.promptUsed);
           lastBlueprintId = parsed.blueprintId || parsed.blueprint;
+          previousRawCanvasUrl = parsed.rawCanvasUrl;
+          previousArchetype = parsed.archetype;
+          previousLayout = parsed.layout;
+          previousMutation = parsed.mutation;
+          previousImagePrompt = parsed.imagePrompt;
           if (parsed.visualFormat === 'infographic' || parsed.visualFormat === 'poster') {
             previousVisualFormat = parsed.visualFormat;
           }
         } catch {}
       }
+
+      const usePartialRevision = Boolean(data.partialRevision && previousRawCanvasUrl);
 
       const resolvedVisualFormat: 'poster' | 'infographic' =
         job.data.visualFormat === 'infographic' || job.data.style === 'infographic'
@@ -94,7 +107,9 @@ export class StudioPosterRegenerationHandler {
         tenantId,
         jobId,
         40,
-        `Menghasilkan desain ${resolvedVisualFormat === 'infographic' ? 'infografis' : 'poster'} baru...`
+        usePartialRevision
+          ? `Memperbarui teks/warna di atas kanvas tersimpan...`
+          : `Menghasilkan desain ${resolvedVisualFormat === 'infographic' ? 'infografis' : 'poster'} baru...`
       );
 
       const revisionPrompt = job.data.prompt?.trim();
@@ -114,12 +129,19 @@ export class StudioPosterRegenerationHandler {
         member,
         dapilName,
         visualFormat: resolvedVisualFormat,
-        forcedArchetype: job.data.forcedArchetype,
-        excludeBlueprintId: lastBlueprintId,
+        forcedBlueprintId: job.data.forcedBlueprintId || (usePartialRevision ? lastBlueprintId : undefined),
+        forcedArchetype: job.data.forcedArchetype || (usePartialRevision ? previousArchetype : undefined),
+        excludeBlueprintId: usePartialRevision ? undefined : lastBlueprintId,
         layoutVariant: job.data.layoutVariant,
         enableImg2ImgPass: data.enableImg2ImgPass,
         img2ImgDenoisingStrength: data.img2ImgDenoisingStrength,
         variationKey: `${publicationId}:regen:${Date.now()}`,
+        reuseRawCanvasUrl: usePartialRevision ? previousRawCanvasUrl : undefined,
+        reuseBlueprintId: usePartialRevision ? lastBlueprintId : undefined,
+        reuseArchetype: usePartialRevision ? previousArchetype : undefined,
+        reuseLayout: usePartialRevision ? previousLayout : undefined,
+        reuseMutation: usePartialRevision ? previousMutation : undefined,
+        reuseImagePrompt: usePartialRevision ? previousImagePrompt : undefined,
         operatorId: data.operatorId,
         channel: data.channel || 'WEB_STUDIO',
         requestId: data.requestId || jobId,

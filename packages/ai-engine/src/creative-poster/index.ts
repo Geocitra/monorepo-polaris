@@ -6,4 +6,5 @@ export * from './palettes.js';
 export * from './composition-planner.js';
 export * from './blueprint-repository.js';
 export * from './reference-vision-analyzer.js';
+export * from './visual-brief-parser.js';
 export * from './art-collage/index.js';

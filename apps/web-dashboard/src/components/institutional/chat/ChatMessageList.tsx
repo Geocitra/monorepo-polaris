@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FileText,
   Image as ImageIcon,
+  Loader2,
   PencilLine,
   Send,
   Sparkles,
@@ -36,6 +37,10 @@ export interface ChatMessageViewItem {
   usedCitations?: Array<{ code: string; title: string; scope: string }>;
   guidedQuestion?: CoordinatorGuidedQuestionDto | null;
   linkedActions?: CoordinatorLinkedActionDto[];
+  visualJobId?: string | null;
+  visualJobStatus?: 'PROCESSING' | 'COMPLETED' | 'FAILED' | null;
+  visualProgress?: number;
+  visualStep?: string;
   createdAt: string;
 }
 
@@ -145,6 +150,24 @@ export function ChatMessageList({
 
                   <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-3.5 shadow-2xs">
                     <MarkdownReportView content={msg.content} />
+
+                    {msg.visualJobStatus === 'PROCESSING' && !msg.generatedImageUrl && (
+                      <div className="mt-3 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/60 dark:bg-indigo-950/30 p-3 space-y-2">
+                        <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>{msg.visualStep || 'Menyusun visual 4:5 (1080×1350)...'}</span>
+                          </span>
+                          <span>{msg.visualProgress ?? 20}%</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-indigo-100 dark:bg-indigo-900/60 overflow-hidden">
+                          <div
+                            className="h-full bg-indigo-600 transition-all duration-500 rounded-full"
+                            style={{ width: `${Math.min(100, Math.max(10, msg.visualProgress ?? 20))}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
 
                     {msg.generatedImageUrl && (
                       <div className="mt-4 space-y-2">

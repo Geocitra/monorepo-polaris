@@ -7,7 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, lt, sql } from 'drizzle-orm';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import {
@@ -353,6 +353,7 @@ export class StudioGeneratorService implements OnModuleDestroy {
           style: dto.style || resolvedVisualFormat,
           visualFormat: resolvedVisualFormat,
           aspectRatio: '4:5',
+          forcedBlueprintId: dto.forcedBlueprintId,
           forcedArchetype,
           layoutVariant: dto.layoutVariant,
           enableImg2ImgPass: dto.enableImg2ImgPass,
@@ -467,7 +468,13 @@ export class StudioGeneratorService implements OnModuleDestroy {
     tenantId: string,
     articleId: string,
     prompt?: string,
-    options?: { visualFormat?: 'poster' | 'infographic'; forcedArchetype?: string }
+    options?: {
+      visualFormat?: 'poster' | 'infographic';
+      forcedBlueprintId?: string;
+      forcedArchetype?: string;
+      layoutVariant?: number;
+      partialRevision?: boolean;
+    }
   ) {
     const article = await withTenantContext(tenantId, async (tx) => {
       const [record] = await tx
@@ -497,7 +504,26 @@ export class StudioGeneratorService implements OnModuleDestroy {
 
     const revUsed = Number((article as any).revisionUsed ?? 0);
     const revLimit = Number((article as any).revisionLimit ?? 3);
-    if (revUsed >= revLimit) {
+
+    // Atomic conditional increment untuk mencegah race condition double-click
+    const [reserved] = await withTenantContext(tenantId, (tx) =>
+      tx
+        .update(contentPublications)
+        .set({
+          revisionUsed: sql`${contentPublications.revisionUsed} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(contentPublications.id, article.id),
+            eq(contentPublications.tenantId, tenantId),
+            lt(contentPublications.revisionUsed, contentPublications.revisionLimit)
+          )
+        )
+        .returning({ id: contentPublications.id })
+    );
+
+    if (!reserved) {
       throw new ForbiddenException({
         statusCode: 403,
         errorCode: 'REVISION_LIMIT_EXCEEDED',
@@ -506,21 +532,6 @@ export class StudioGeneratorService implements OnModuleDestroy {
         revisionLimit: revLimit,
       });
     }
-
-    await withTenantContext(tenantId, (tx) =>
-      tx
-        .update(contentPublications)
-        .set({
-          revisionUsed: revUsed + 1,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(contentPublications.id, article.id),
-            eq(contentPublications.tenantId, tenantId),
-          ),
-        ),
-    );
 
     const jobId = randomUUID();
     try {
@@ -535,7 +546,11 @@ export class StudioGeneratorService implements OnModuleDestroy {
           prompt: prompt?.trim() || undefined,
           visualFormat: options?.visualFormat,
           style: options?.visualFormat,
+          aspectRatio: '4:5',
+          forcedBlueprintId: options?.forcedBlueprintId,
           forcedArchetype: options?.forcedArchetype,
+          layoutVariant: options?.layoutVariant,
+          partialRevision: options?.partialRevision,
           generateDallePoster: true,
           channel: 'WEB_STUDIO',
           activityType: 'POSTER_REVISION',
@@ -550,6 +565,22 @@ export class StudioGeneratorService implements OnModuleDestroy {
         }
       );
     } catch (error: unknown) {
+      // Compensating rollback agar kuota revisi tidak hangus bila BullMQ/Redis gagal
+      await withTenantContext(tenantId, (tx) =>
+        tx
+          .update(contentPublications)
+          .set({
+            revisionUsed: sql`GREATEST(${contentPublications.revisionUsed} - 1, 0)`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(contentPublications.id, article.id),
+              eq(contentPublications.tenantId, tenantId)
+            )
+          )
+      ).catch(() => {});
+
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Failed to enqueue poster regeneration ${jobId}: ${message}`);
       throw new ServiceUnavailableException(

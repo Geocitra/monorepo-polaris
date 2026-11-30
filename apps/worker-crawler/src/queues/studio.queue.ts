@@ -11,8 +11,10 @@ export interface StudioGenerationJobPayload {
   topic: string;
   prompt?: string;
   headline?: string;
+  forcedBlueprintId?: string;
   forcedArchetype?: string;
   layoutVariant?: number;
+  partialRevision?: boolean;
   targetAudience?: string;
   toneOverride?: string;
   comparisonRegion?: string;

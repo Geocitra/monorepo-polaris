@@ -67,9 +67,35 @@ async function loadStyleReference(
 export class ArtCollagePosterPipeline {
   private static readonly imageAdapter = new GoogleImagenAdapter();
 
+  /**
+   * Sintesis teks/copywriting saja tanpa memanggil generator gambar AI (untuk Revisi Parsial).
+   */
+  public static async synthesizeCopyOnly(params: {
+    topic: string;
+    groundedContextSummary?: string;
+    archetype?: CreativePosterArchetype;
+    tenantId?: string;
+    userLockedCopy?: Partial<ArtCollageCopy>;
+  }): Promise<ArtCollageCopy> {
+    const copy = await synthesizeArtCollageCopy({
+      topic: params.topic,
+      groundedContext: params.groundedContextSummary,
+      archetype: params.archetype,
+      tenantId: params.tenantId,
+    });
+    return params.userLockedCopy
+      ? {
+        ...copy,
+        ...params.userLockedCopy,
+        headline: params.userLockedCopy.headline || copy.headline,
+      }
+      : copy;
+  }
+
   public static async generate(params: {
     topic: string;
     groundedContextSummary?: string;
+    forcedBlueprintId?: string;
     forcedArchetype?: CreativePosterArchetype;
     excludeBlueprintId?: string;
     tenantBrandHex?: string;
@@ -80,13 +106,19 @@ export class ArtCollagePosterPipeline {
     candidateIndex?: number;
     remedyPrompt?: string;
     reuseCopy?: ArtCollageCopy;
+    paletteOverride?: { accentHex: string; secondaryHex: string };
+    styleDirection?: string;
+    mustIncludeObjects?: string[];
+    userLockedCopy?: Partial<ArtCollageCopy>;
+    enableMultiPhotoCollage?: boolean;
   }): Promise<ArtCollagePosterResult> {
     const blueprint = await PosterBlueprintSelector.selectBestBlueprintAsync({
       topic: params.topic,
       groundedContextSummary: params.groundedContextSummary,
+      forcedBlueprintId: params.forcedBlueprintId,
       forcedArchetype: params.forcedArchetype,
       excludeBlueprintId: params.excludeBlueprintId,
-      forcedBrandHex: params.tenantBrandHex,
+      forcedBrandHex: params.paletteOverride?.accentHex || params.tenantBrandHex,
       isInfographic: params.isInfographic,
     });
     const archetype = blueprint.archetype;
@@ -96,21 +128,41 @@ export class ArtCollagePosterPipeline {
       ? `${params.variationKey || Date.now()}:c${params.candidateIndex}:${archetype}`
       : `${params.variationKey || Date.now()}:${archetype}`;
     const seed = seedFromString(seedKey);
-    const mutation = pickArtCollageMutation(archetype, seed, { topic: params.topic });
+    const baseMutation = pickArtCollageMutation(archetype, seed, { topic: params.topic });
+    const mutation = params.paletteOverride
+      ? {
+        ...baseMutation,
+        palette: {
+          ...baseMutation.palette,
+          accentHex: params.paletteOverride.accentHex,
+          secondaryHex: params.paletteOverride.secondaryHex,
+        },
+      }
+      : baseMutation;
 
     const isInfographic = params.isInfographic || isInfographicArchetype(archetype);
 
-    const [copy, styleReference] = await Promise.all([
+    const [synthesizedCopy, styleReference] = await Promise.all([
       params.reuseCopy
         ? Promise.resolve(params.reuseCopy)
         : synthesizeArtCollageCopy({
-            topic: params.topic,
-            groundedContext: params.groundedContextSummary,
-            archetype,
-            tenantId: params.tenantId,
-          }),
-      loadStyleReference(blueprint.referenceFile),
+          topic: params.topic,
+          groundedContext: params.groundedContextSummary,
+          archetype,
+          tenantId: params.tenantId,
+        }),
+      // Infografis menggambar struktur, kartu, & tipografi 100% deterministik via Chromium.
+      // Jangan kirim gambar referensi infografis berteks ke Gemini agar tidak terjadi kebocoran teks/kotak hantu.
+      isInfographic ? Promise.resolve(undefined) : loadStyleReference(blueprint.referenceFile),
     ]);
+
+    const copy: ArtCollageCopy = params.userLockedCopy
+      ? {
+        ...synthesizedCopy,
+        ...params.userLockedCopy,
+        headline: params.userLockedCopy.headline || synthesizedCopy.headline,
+      }
+      : synthesizedCopy;
 
     const imagePrompt = compileArtCollageImagePrompt({
       archetype,
@@ -118,6 +170,8 @@ export class ArtCollagePosterPipeline {
       visualSubject: copy.visualSubject,
       withStyleReference: !!styleReference,
       remedyPrompt: params.remedyPrompt,
+      styleDirection: params.styleDirection,
+      mustIncludeObjects: params.mustIncludeObjects,
     });
 
     const image = await this.imageAdapter.generateArtCollage({
@@ -128,7 +182,35 @@ export class ArtCollagePosterPipeline {
     });
 
     const secondaryImageBuffers: Buffer[] = [];
-    if (archetype !== 'INFOGRAPHIC_NARRATIVE_WAVE' && dna.allowMultiImage && process.env.CHRONICLE_MULTI_IMAGE !== 'false') {
+    const manifestVisualSlots: Array<any> = Array.isArray((blueprint.slotManifest as any)?.visualSlots)
+      ? (blueprint.slotManifest as any).visualSlots.slice(0, 4)
+      : [];
+
+    if (manifestVisualSlots.length > 1) {
+      // Multi-slot paralel (Promise.allSettled, maks 4 slot) dengan fallback ke kanvas utama bila ada slot gagal
+      const slotSettled = await Promise.allSettled(
+        manifestVisualSlots.map((slot) =>
+          this.imageAdapter.generateArtCollage({
+            prompt: `${slot.spatialZonePrompt || 'Clean editorial documentary photograph'} focused on: ${copy.visualSubject}. Full bleed, zero text, zero borders.`,
+            aspectRatio: '4:5',
+            tenantId: params.tenantId,
+            styleReference,
+          })
+        )
+      );
+      for (const item of slotSettled) {
+        if (item.status === 'fulfilled' && item.value?.imageBuffer) {
+          secondaryImageBuffers.push(item.value.imageBuffer);
+        } else {
+          secondaryImageBuffers.push(image.imageBuffer);
+        }
+      }
+    } else if (
+      params.enableMultiPhotoCollage === true &&
+      archetype !== 'INFOGRAPHIC_NARRATIVE_WAVE' &&
+      dna.allowMultiImage &&
+      process.env.CHRONICLE_MULTI_IMAGE !== 'false'
+    ) {
       try {
         console.log(
           `[ArtCollagePipeline] Aturan Multi-Image aktif untuk ${archetype}: men-generate gambar dokumenter tambahan ke-2 via 9Router...`
@@ -171,6 +253,7 @@ export class ArtCollagePosterPipeline {
       imageMimeType: image.mimeType,
       archetype,
       blueprintId: blueprint.id,
+      slotManifest: blueprint.slotManifest,
       referenceFile: blueprint.referenceFile,
       usedStyleReference: image.usedStyleReference,
       mutation,

@@ -79,6 +79,10 @@ export class GenerateArticleRequestDto {
 
   @IsOptional()
   @IsString()
+  forcedBlueprintId?: string;
+
+  @IsOptional()
+  @IsString()
   forcedArchetype?: string;
 
   @IsOptional()

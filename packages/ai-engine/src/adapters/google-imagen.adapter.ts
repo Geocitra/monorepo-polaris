@@ -259,6 +259,8 @@ export class GoogleImagenAdapter {
     prompt: string;
     aspectRatio?: '4:5' | '1:1' | '9:16' | '3:4';
     tenantId?: string;
+    channel?: string;
+    activityType?: string;
     styleReference?: { mimeType: string; base64: string };
   }): Promise<{ imageBuffer: Buffer; mimeType: string; provider: string; usedStyleReference: boolean }> {
     if (!this.client) {
@@ -273,6 +275,8 @@ export class GoogleImagenAdapter {
       operation: 'art-collage-generation',
       model: geminiModel,
       tenantId: params.tenantId,
+      channel: params.channel || 'WEB_STUDIO',
+      activityType: params.activityType || 'ART_COLLAGE_GENERATION',
       metadata: { promptLength: params.prompt.length, withStyleReference: !!params.styleReference },
     });
 

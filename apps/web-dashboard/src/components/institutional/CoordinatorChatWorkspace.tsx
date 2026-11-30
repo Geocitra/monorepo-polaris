@@ -8,6 +8,7 @@ import {
   InstitutionalNoteVisibility,
   type CoordinatorChatMode,
   type CoordinatorChatResponseDto,
+  type CoordinatorChatVisualJobStatusDto,
   type CoordinatorGuidedOptionDto,
   type CreativePosterArchetype,
   type InstitutionalChatSessionDetailDto,
@@ -308,8 +309,9 @@ export function CoordinatorChatWorkspace({
         onQuotaUpdated?.(res.quotaRemainingWeekly, res.quotaWeeklyLimit);
       }
 
+      const assistantId = `ast-${Date.now()}`;
       const assistantMsg: ChatMessageViewItem = {
-        id: `ast-${Date.now()}`,
+        id: assistantId,
         role: 'assistant',
         content: res.assistantMessage,
         routedAgents: res.routedAgents,
@@ -318,9 +320,17 @@ export function CoordinatorChatWorkspace({
         usedCitations: res.usedCitations,
         guidedQuestion: res.guidedQuestion,
         linkedActions: res.linkedActions,
+        visualJobId: res.visualJobId,
+        visualJobStatus: res.visualJobStatus,
+        visualProgress: res.visualJobStatus === 'PROCESSING' ? 15 : undefined,
+        visualStep: res.visualJobStatus === 'PROCESSING' ? 'Menyiapkan brief desain & copywriting...' : undefined,
         createdAt: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, assistantMsg]);
+
+      if (res.visualJobId && res.visualJobStatus === 'PROCESSING') {
+        void pollChatVisualJob(res.visualJobId, assistantId);
+      }
     } catch (err: any) {
       toast({
         title: 'Gagal Memproses Chat',
@@ -329,6 +339,47 @@ export function CoordinatorChatWorkspace({
       });
     } finally {
       setSending(false);
+    }
+  }
+
+  async function pollChatVisualJob(jobId: string, assistantMessageId: string) {
+    const maxAttempts = 45; // ~90 detik
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      try {
+        const job = await ApiClient.request<CoordinatorChatVisualJobStatusDto>(
+          `/institutional/orgs/${organizationId}/units/${unitId}/coordinator-chat/jobs/${jobId}`
+        );
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMessageId
+              ? {
+                  ...m,
+                  visualJobStatus: job.status,
+                  visualProgress: job.progress,
+                  visualStep: job.step,
+                  ...(job.status === 'COMPLETED'
+                    ? {
+                        content: job.assistantMessage || m.content,
+                        generatedImageUrl: job.generatedImageUrl || null,
+                        linkedActions: job.linkedActions || m.linkedActions,
+                      }
+                    : {}),
+                  ...(job.status === 'FAILED'
+                    ? {
+                        content: `Maaf, pembuatan visual gagal diproses (${job.error || 'terjadi kendala'}). Kuota chat mingguan Anda telah dikembalikan otomatis.`,
+                      }
+                    : {}),
+                }
+              : m
+          )
+        );
+        if (job.status === 'COMPLETED' || job.status === 'FAILED') {
+          return;
+        }
+      } catch {
+        // lanjut polling sampai batas maksimum
+      }
     }
   }
 

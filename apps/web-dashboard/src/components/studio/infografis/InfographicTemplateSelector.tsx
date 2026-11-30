@@ -226,7 +226,7 @@ export function InfographicTemplateSelector({
   onSelectLayoutVariant,
   disabled = false,
 }: InfographicTemplateSelectorProps) {
-  const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [isExpanded, setIsExpanded] = useState<boolean>(true);
 
   const activeOption =
     INFOGRAPHIC_TEMPLATES.find((t) => t.id === selectedArchetype) ||
@@ -328,82 +328,48 @@ export function InfographicTemplateSelector({
         </div>
       )}
 
-      {/* GRID EXPANDED: 12 KARTU TEMPLATE LENGKAP DENGAN THUMBNAIL BESAR */}
+      {/* GRID EXPANDED MINIMALIS: KARTU FULL-BLEED DENGAN LABEL OVERLAY */}
       {isExpanded && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pt-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 pt-2">
           {INFOGRAPHIC_TEMPLATES.map((tmpl) => {
             const isSelected = tmpl.id === selectedArchetype;
             return (
               <button
                 key={tmpl.id}
                 type="button"
-                onClick={() => {
-                  onSelectArchetype(tmpl.id);
-                  // Tetap expand agar user bisa melihat detail atau klik lain
-                }}
+                onClick={() => onSelectArchetype(tmpl.id)}
                 disabled={disabled}
-                className={`group relative flex flex-col rounded-2xl border text-left overflow-hidden transition-all ${
+                title={`${tmpl.name} — ${tmpl.tagline}`}
+                className={`group relative aspect-[4/5] w-full rounded-2xl overflow-hidden bg-slate-900 text-left transition-all cursor-pointer ${
                   isSelected
-                    ? 'border-blue-600 dark:border-blue-500 ring-2 ring-blue-500/30 shadow-md bg-white dark:bg-slate-900'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'
+                    ? 'ring-2 ring-blue-600 ring-offset-2 dark:ring-offset-slate-900 shadow-md'
+                    : 'hover:shadow-md'
                 }`}
               >
-                {/* THUMBNAIL 4:5 */}
-                <div className="relative aspect-[4/5] w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  {tmpl.thumbnailUrl ? (
-                    <Image
-                      src={tmpl.thumbnailUrl}
-                      alt={tmpl.name}
-                      fill
-                      sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
-                      className="object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-slate-800 dark:to-indigo-950/40">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md">
-                        <Sparkles className="h-6 w-6" />
-                      </div>
-                      <span className="text-[11px] font-black uppercase text-blue-900 dark:text-blue-300">
-                        Pilihan Otomatis
-                      </span>
-                    </div>
-                  )}
-
-                  {/* BADGE NOMOR TEMPLATE */}
-                  <div className="absolute top-2 left-2 z-10">
-                    <span className="rounded-lg bg-black/75 backdrop-blur-xs px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
-                      {tmpl.number ? `T-${tmpl.number}` : 'AUTO'}
-                    </span>
+                {tmpl.thumbnailUrl ? (
+                  <Image
+                    src={tmpl.thumbnailUrl}
+                    alt={tmpl.name}
+                    fill
+                    sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
+                    className="object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900">
+                    <Sparkles className="h-6 w-6 text-slate-300 group-hover:scale-110 transition-transform" />
                   </div>
+                )}
 
-                  {/* ACTIVE INDICATOR OVERLAY */}
-                  {isSelected && (
-                    <div className="absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-white shadow-md ring-2 ring-white dark:ring-slate-900">
-                      <Check className="h-3.5 w-3.5 stroke-[3]" />
-                    </div>
-                  )}
-                </div>
-
-                {/* INFO METADATA */}
-                <div className="p-2.5 flex flex-col flex-1 justify-between">
-                  <div>
-                    <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 line-clamp-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                      {tmpl.name}
-                    </h4>
-                    <p className="mt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400 line-clamp-2">
-                      {tmpl.tagline}
-                    </p>
+                {isSelected && (
+                  <div className="absolute top-2.5 right-2.5 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm ring-2 ring-white">
+                    <Check className="h-3 w-3 stroke-[3]" />
                   </div>
+                )}
 
-                  <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-1.5 text-[10px]">
-                    <span
-                      className="h-2 w-2 rounded-full inline-block"
-                      style={{ backgroundColor: tmpl.accentColor }}
-                    />
-                    <span className="font-bold text-slate-400 uppercase tracking-wider text-[9px]">
-                      {tmpl.paperTone === 'DARK' ? 'Dark Paper' : 'Light Paper'}
-                    </span>
-                  </div>
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-3 pt-10">
+                  <span className="text-xs font-bold text-white line-clamp-2 leading-tight drop-shadow-xs">
+                    {tmpl.number ? `${tmpl.number}. ${tmpl.name}` : tmpl.name}
+                  </span>
                 </div>
               </button>
             );

@@ -23,6 +23,7 @@ import type {
   InstitutionalScopedDocumentDto,
 } from '@polaris/shared-types';
 import { usePromptAutocomplete } from '@/hooks/usePromptAutocomplete';
+import { useStudioTemplates } from '@/hooks/useStudioTemplates';
 
 const B2B_VISUAL_TEMPLATES: Array<{
   archetype: CreativePosterArchetype;
@@ -30,43 +31,43 @@ const B2B_VISUAL_TEMPLATES: Array<{
   tag: string;
   previewUrl: string;
 }> = [
-  {
-    archetype: 'INFOGRAPHIC_ADVOCACY_PILLARS',
-    label: 'Pilar Data & Anggaran',
-    tag: 'Infografis',
-    previewUrl: '/templates/infografis/template-04-advocacy-data-pillars.jpg',
-  },
-  {
-    archetype: 'INFOGRAPHIC_CHRONICLE_GRID',
-    label: 'Grid & Kronologi',
-    tag: 'Infografis',
-    previewUrl: '/templates/infografis/template-02-biography-timeline-grid.jpg',
-  },
-  {
-    archetype: 'INFOGRAPHIC_NARRATIVE_WAVE',
-    label: 'Gelombang Narasi',
-    tag: 'Poster',
-    previewUrl: '/templates/infografis/template-01-red-wave-narrative.jpg',
-  },
-  {
-    archetype: 'INFOGRAPHIC_VISIONARY_TIMELINE',
-    label: 'Linimasa Strategis',
-    tag: 'Infografis',
-    previewUrl: '/templates/infografis/template-05-visionary-milestone-timeline.jpg',
-  },
-  {
-    archetype: 'INFOGRAPHIC_RADIAL_CLOCK',
-    label: 'Infografis Radial',
-    tag: 'Infografis',
-    previewUrl: '/templates/infografis/template-03-radial-clock-chronicle.jpg',
-  },
-  {
-    archetype: 'INFOGRAPHIC_EDITORIAL_COLLAGE',
-    label: 'Kolase Editorial',
-    tag: 'Poster',
-    previewUrl: '/templates/infografis/template-06-Light bears shadow.jpg',
-  },
-];
+    {
+      archetype: 'INFOGRAPHIC_ADVOCACY_PILLARS',
+      label: 'Pilar Data & Anggaran',
+      tag: 'Infografis',
+      previewUrl: '/templates/infografis/template-04-advocacy-data-pillars.jpg',
+    },
+    {
+      archetype: 'INFOGRAPHIC_CHRONICLE_GRID',
+      label: 'Grid & Kronologi',
+      tag: 'Infografis',
+      previewUrl: '/templates/infografis/template-02-biography-timeline-grid.jpg',
+    },
+    {
+      archetype: 'INFOGRAPHIC_NARRATIVE_WAVE',
+      label: 'Gelombang Narasi',
+      tag: 'Poster',
+      previewUrl: '/templates/infografis/template-01-red-wave-narrative.jpg',
+    },
+    {
+      archetype: 'INFOGRAPHIC_VISIONARY_TIMELINE',
+      label: 'Linimasa Strategis',
+      tag: 'Infografis',
+      previewUrl: '/templates/infografis/template-05-visionary-milestone-timeline.jpg',
+    },
+    {
+      archetype: 'INFOGRAPHIC_RADIAL_CLOCK',
+      label: 'Infografis Radial',
+      tag: 'Infografis',
+      previewUrl: '/templates/infografis/template-03-radial-clock-chronicle.jpg',
+    },
+    {
+      archetype: 'INFOGRAPHIC_EDITORIAL_COLLAGE',
+      label: 'Kolase Editorial',
+      tag: 'Poster',
+      previewUrl: '/templates/infografis/template-06-Light bears shadow.jpg',
+    },
+  ];
 
 const MODE_CHIP_META: Record<
   Exclude<CoordinatorChatMode, 'AUTO'>,
@@ -153,6 +154,18 @@ export function ChatComposerBar({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
+
+  const { templates: dynamicTemplates } = useStudioTemplates();
+  const visualTemplateOptions =
+    dynamicTemplates.length > 0
+      ? dynamicTemplates.map((t) => ({
+        archetype: t.archetype as CreativePosterArchetype,
+        blueprintId: t.blueprintId,
+        label: t.name,
+        tag: t.format === 'infographic' ? 'Infografis' : 'Poster',
+        previewUrl: t.thumbnailUrl,
+      }))
+      : B2B_VISUAL_TEMPLATES.map((t) => ({ ...t, blueprintId: t.archetype }));
 
   const { ghostSuffix, loadingSuggestion, acceptGhost, clearGhost } = usePromptAutocomplete({
     endpoint: autocompleteEndpoint,
@@ -366,11 +379,10 @@ export function ChatComposerBar({
                       key={r}
                       type="button"
                       onClick={() => onChangeAspectRatio(r)}
-                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border transition-colors ${
-                        imageAspectRatio === r
-                          ? 'bg-purple-600 text-white border-purple-600'
-                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                      }`}
+                      className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold border transition-colors ${imageAspectRatio === r
+                        ? 'bg-purple-600 text-white border-purple-600'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
                     >
                       {r}
                     </button>
@@ -639,11 +651,10 @@ export function ChatComposerBar({
             <button
               type="button"
               onClick={() => onChangeImageArchetype?.(null)}
-              className={`w-full rounded-xl border p-2 text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
-                !imageArchetype
-                  ? 'border-purple-500 bg-purple-50/70 dark:bg-purple-950/40 ring-2 ring-purple-500/30'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-purple-300'
-              }`}
+              className={`w-full rounded-xl border p-2 text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${!imageArchetype
+                ? 'border-purple-500 bg-purple-50/70 dark:bg-purple-950/40 ring-2 ring-purple-500/30'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-purple-300'
+                }`}
             >
               <div className="h-24 w-full rounded-lg bg-gradient-to-br from-purple-500/15 via-indigo-500/15 to-sky-500/15 border border-dashed border-purple-300 dark:border-purple-700 flex items-center justify-center">
                 <Sparkles className="h-6 w-6 text-purple-600 dark:text-purple-400" />
@@ -656,18 +667,22 @@ export function ChatComposerBar({
               </div>
             </button>
 
-            {B2B_VISUAL_TEMPLATES.map((tpl) => {
-              const isSelected = imageArchetype === tpl.archetype;
+            {visualTemplateOptions.map((tpl) => {
+              const selectionValue =
+                tpl.blueprintId?.startsWith('TPL-') || tpl.blueprintId?.startsWith('INF-')
+                  ? (tpl.blueprintId as CreativePosterArchetype)
+                  : tpl.archetype;
+              const isSelected =
+                imageArchetype === selectionValue || imageArchetype === tpl.archetype;
               return (
                 <button
-                  key={tpl.archetype}
+                  key={tpl.blueprintId}
                   type="button"
-                  onClick={() => onChangeImageArchetype?.(isSelected ? null : tpl.archetype)}
-                  className={`group relative w-full rounded-xl border p-1.5 text-left transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-purple-500 bg-purple-50/70 dark:bg-purple-950/40 ring-2 ring-purple-500/30'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-purple-300'
-                  }`}
+                  onClick={() => onChangeImageArchetype?.(isSelected ? null : selectionValue)}
+                  className={`group relative w-full rounded-xl border p-1.5 text-left transition-all cursor-pointer ${isSelected
+                    ? 'border-purple-500 bg-purple-50/70 dark:bg-purple-950/40 ring-2 ring-purple-500/30'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-purple-300'
+                    }`}
                 >
                   <div className="relative h-24 w-full rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800">
                     <img

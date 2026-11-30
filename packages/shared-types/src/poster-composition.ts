@@ -60,6 +60,21 @@ export function isInfographicArchetype(archetype?: string | null): boolean {
   return INFOGRAPHIC_ARCHETYPES.includes(archetype as CreativePosterArchetype);
 }
 
+export const FIXED_VISUAL_ASPECT_RATIO = '4:5' as const;
+export const FIXED_VISUAL_WIDTH = 1080 as const;
+export const FIXED_VISUAL_HEIGHT = 1350 as const;
+
+export interface StudioTemplateOptionDto {
+  blueprintId: string;
+  archetype: string;
+  format: 'poster' | 'infographic';
+  name: string;
+  description: string;
+  thumbnailUrl: string;
+  visualSlotCount: number;
+  tags: string[];
+}
+
 export type PosterAspectRatio = '4:5' | '9:16' | '1:1' | '3:4' | '16:9';
 
 export type SubjectCompositionMode =

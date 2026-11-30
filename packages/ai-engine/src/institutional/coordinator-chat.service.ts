@@ -1,6 +1,7 @@
 import { getTextCompletionClient } from '../client.js';
 import { AiTelemetryService } from '../telemetry/ai-telemetry.service.js';
 import { OpenAIAIEngineAdapter } from '../ai-engine.adapter.js';
+import { VisualBriefParser } from '../creative-poster/visual-brief-parser.js';
 import { TwoStageArticleEngine } from '../two-stage-article.engine.js';
 import { DatahubEmbedderService } from '../datahub/datahub-embedder.service.js';
 import {
@@ -527,32 +528,69 @@ ${legislationContextSummary ? `\n=== RINGKASAN RANCANGAN LEGISLASI AKTIF ===\n${
     imageAspectRatio: '1:1' | '4:5' | '16:9' | '9:16';
     imageArchetype?: CreativePosterArchetype;
     routedAgents: string[];
-  }): Promise<Omit<CoordinatorChatResponseDto, 'quotaRemainingWeekly' | 'quotaWeeklyLimit' | 'savedNoteId'>> {
+  }): Promise<
+    Omit<CoordinatorChatResponseDto, 'quotaRemainingWeekly' | 'quotaWeeklyLimit' | 'savedNoteId'> & {
+      _artCollagePayload?: {
+        imageBufferBase64: string;
+        secondaryImageBuffersBase64?: string[];
+        copy: any;
+        layout: any;
+        palette: { accentHex: string; secondaryHex: string };
+        archetype: string;
+        slotManifest?: any;
+        textTone?: 'LIGHT' | 'DARK';
+      };
+    }
+  > {
     const aiAdapter = new OpenAIAIEngineAdapter();
-    const isInfographicIntent = /\b(infografis|data|statistik|angka|tabel|apbd|lkpj|persen|poin)\b/i.test(
-      params.message
+    const parsedBrief = await VisualBriefParser.parse({
+      prompt: params.message,
+      tenantId: params.tenantId,
+    });
+    const isBlueprintId = Boolean(
+      params.imageArchetype &&
+      (params.imageArchetype.startsWith('TPL-') || params.imageArchetype.startsWith('INF-'))
     );
+    const isInfographic =
+      parsedBrief.visualFormat === 'infographic' ||
+      Boolean(params.imageArchetype && (params.imageArchetype.startsWith('INFOGRAPHIC_') || params.imageArchetype.startsWith('INF-')));
 
-    const posterResult = await aiAdapter.generateCreativePosterBackground({
+    const artCollage = await aiAdapter.generateArtCollagePoster({
       topic: params.message,
       groundedContextSummary: `Instansi: ${params.organizationName} (${params.regionName}) | Bidang: ${params.activeUnitName}. Fokus: ${params.message}`,
-      forcedArchetype: params.imageArchetype || (isInfographicIntent ? 'INFOGRAPHIC_CHRONICLE_GRID' : undefined),
+      forcedBlueprintId: isBlueprintId ? params.imageArchetype : undefined,
+      forcedArchetype: isBlueprintId ? undefined : (params.imageArchetype as any),
+      isInfographic,
       tenantId: params.tenantId,
-      telemetryContext: {
-        channel: 'INSTITUTIONAL_WORKSPACE',
-        organizationId: params.organizationId,
-        organizationUnitId: params.activeUnitId,
-        activityType: 'COORDINATOR_CHAT_IMAGE',
-      },
+      paletteOverride: parsedBrief.paletteOverride,
+      styleDirection: parsedBrief.styleDirection,
+      mustIncludeObjects: parsedBrief.mustIncludeObjects,
     });
 
+    const fallbackDataUrl = `data:${artCollage.imageMimeType};base64,${artCollage.imageBuffer.toString('base64')}`;
+
     return {
-      assistantMessage: `Berikut visual yang dihasilkan untuk **${params.activeUnitName}** (${params.organizationName}) menggunakan standar Creative Poster POLARIS (*${posterResult.blueprint.archetype}*).\n\n*Prompt visual:* \`${posterResult.compiledPrompt.englishPrompt}\``,
+      assistantMessage: `Berikut visual ${isInfographic ? 'infografis' : 'poster'} **4:5 (1080×1350)** untuk **${params.activeUnitName}** (${params.organizationName}) menggunakan arketipe *${artCollage.archetype}*.\n\n*Judul:* **${artCollage.copy.headline}**`,
       routedAgents: params.routedAgents,
       detectedMode: 'IMAGE',
-      generatedImageUrl: posterResult.temporaryImageUrl,
-      imagePromptUsed: posterResult.compiledPrompt.englishPrompt,
+      generatedImageUrl: fallbackDataUrl,
+      imagePromptUsed: artCollage.imagePrompt,
       usedCitations: [],
+      _artCollagePayload: {
+        imageBufferBase64: artCollage.imageBuffer.toString('base64'),
+        secondaryImageBuffersBase64: (artCollage.secondaryImageBuffers || []).map((buf) =>
+          buf.toString('base64')
+        ),
+        copy: artCollage.copy,
+        layout: artCollage.layout,
+        palette: {
+          accentHex: artCollage.mutation.palette.accentHex,
+          secondaryHex: artCollage.mutation.palette.secondaryHex,
+        },
+        archetype: artCollage.archetype,
+        slotManifest: artCollage.slotManifest,
+        textTone: artCollage.layout?.textTone,
+      },
     };
   }
 }

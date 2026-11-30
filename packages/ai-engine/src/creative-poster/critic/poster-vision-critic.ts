@@ -14,6 +14,7 @@ import {
 
 export interface CriticChecklist {
   textOnPhotoDetected: boolean;
+  ghostNumbersDetected: boolean;
   floatingCardsDetected: boolean;
   duplicateKpiDetected: boolean;
   duplicatePieChartDetected: boolean;
@@ -212,6 +213,7 @@ Return ONLY raw JSON (no markdown formatting, no code fence):
   "passed": true,
   "checklist": {
     "textOnPhotoDetected": false,
+    "ghostNumbersDetected": false,
     "floatingCardsDetected": false,
     "duplicateKpiDetected": false,
     "duplicatePieChartDetected": false,
@@ -294,6 +296,7 @@ Return ONLY raw JSON (no markdown formatting, no code fence):
           parsed.passed &&
           score >= 85 &&
           !parsed.checklist?.textOnPhotoDetected &&
+          !parsed.checklist?.ghostNumbersDetected &&
           (isChronicleGrid || isRadialClock || !parsed.checklist?.floatingCardsDetected) &&
           !parsed.checklist?.duplicateKpiDetected &&
           !parsed.checklist?.duplicatePieChartDetected &&
@@ -309,6 +312,7 @@ Return ONLY raw JSON (no markdown formatting, no code fence):
           passed,
           checklist: {
             textOnPhotoDetected: Boolean(parsed.checklist?.textOnPhotoDetected),
+            ghostNumbersDetected: Boolean(parsed.checklist?.ghostNumbersDetected),
             floatingCardsDetected: Boolean(parsed.checklist?.floatingCardsDetected),
             duplicateKpiDetected: Boolean(parsed.checklist?.duplicateKpiDetected),
             duplicatePieChartDetected: Boolean(parsed.checklist?.duplicatePieChartDetected),
@@ -392,6 +396,7 @@ Return ONLY raw JSON (no markdown formatting, no code fence):
           parsed.passed &&
           score >= 85 &&
           !parsed.checklist?.textOnPhotoDetected &&
+          !parsed.checklist?.ghostNumbersDetected &&
           (isChronicleGrid || isRadialClock || !parsed.checklist?.floatingCardsDetected) &&
           !parsed.checklist?.duplicateKpiDetected &&
           !parsed.checklist?.duplicatePieChartDetected &&
@@ -407,6 +412,7 @@ Return ONLY raw JSON (no markdown formatting, no code fence):
           passed,
           checklist: {
             textOnPhotoDetected: Boolean(parsed.checklist?.textOnPhotoDetected),
+            ghostNumbersDetected: Boolean(parsed.checklist?.ghostNumbersDetected),
             floatingCardsDetected: Boolean(parsed.checklist?.floatingCardsDetected),
             duplicateKpiDetected: Boolean(parsed.checklist?.duplicateKpiDetected),
             duplicatePieChartDetected: Boolean(parsed.checklist?.duplicatePieChartDetected),
@@ -427,6 +433,12 @@ Return ONLY raw JSON (no markdown formatting, no code fence):
           durationMs,
         };
       } catch (openAiErr: any) {
+        await telemetry.endTrace({
+          inputTokens: 0,
+          outputTokens: 0,
+          status: 'FAILED',
+          errorMessage: openAiErr?.message || 'OpenAI vision critic fallback error',
+        });
         console.warn(`[PosterVisionCritic] OpenAI vision audit fallback: ${openAiErr.message}`);
       }
     }
@@ -439,6 +451,7 @@ Return ONLY raw JSON (no markdown formatting, no code fence):
       passed: hasChart,
       checklist: {
         textOnPhotoDetected: false,
+        ghostNumbersDetected: false,
         floatingCardsDetected: false,
         duplicateKpiDetected: false,
         duplicatePieChartDetected: false,

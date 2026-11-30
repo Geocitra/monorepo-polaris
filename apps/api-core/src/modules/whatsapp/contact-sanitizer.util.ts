@@ -36,24 +36,7 @@ export function maskClientPhoneNumber(rawPhone: string | null | undefined): stri
  * Menghitung kode minggu kalender berbasis waktu WIB (UTC+7), reset setiap Senin 00:00 WIB.
  * Contoh output: '2026-W45'
  */
-export function getCurrentWibWeeklyPeriod(referenceDate: Date = new Date()): string {
-  // Geser ke WIB (UTC+7)
-  const wibOffsetMs = 7 * 60 * 60 * 1000;
-  const wibDate = new Date(referenceDate.getTime() + wibOffsetMs);
-
-  // ISO-8601 week calculation (Senin = hari pertama)
-  const target = new Date(Date.UTC(wibDate.getUTCFullYear(), wibDate.getUTCMonth(), wibDate.getUTCDate()));
-  const dayNr = (target.getUTCDay() + 6) % 7; // Senin = 0, Minggu = 6
-  target.setUTCDate(target.getUTCDate() - dayNr + 3);
-  const firstThursday = target.valueOf();
-  target.setUTCMonth(0, 1);
-  if (target.getUTCDay() !== 4) {
-    target.setUTCMonth(0, 1 + ((4 - target.getUTCDay() + 7) % 7));
-  }
-  const weekNumber = 1 + Math.ceil((firstThursday - target.valueOf()) / 604800000);
-  const isoYear = new Date(firstThursday).getUTCFullYear();
-  return `${isoYear}-W${String(weekNumber).padStart(2, '0')}`;
-}
+export { getCurrentWibWeeklyPeriod } from '@polaris/shared-types';
 
 export type TimeHorizonTarget = 'TODAY_PRIORITY' | 'TODAY_REGULAR' | 'NEXT_DAY_MORNING';
 

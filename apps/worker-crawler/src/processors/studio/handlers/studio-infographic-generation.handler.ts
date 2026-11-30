@@ -100,6 +100,7 @@ export class StudioInfographicGenerationHandler {
         dapilName,
         visualFormat,
         isStandaloneVisual: true,
+        forcedBlueprintId: data.forcedBlueprintId,
         forcedArchetype: data.forcedArchetype,
         layoutVariant: data.layoutVariant,
         enableImg2ImgPass: data.enableImg2ImgPass,

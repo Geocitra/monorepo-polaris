@@ -1,4 +1,5 @@
 import type { ChromiumPosterCopy } from './chromium-poster-compositor.js';
+import { safeImgSrc } from './compositor-types.js';
 
 export interface InfographicExtendedParams {
   archetype?: string;
@@ -135,6 +136,7 @@ export function renderExtendedInfographicLayout(
     headlineText,
     isLightPaper,
   } = params;
+  const photo0 = safeImgSrc(params.photoSlots?.[0] || params.bgBase64);
 
   if (
     archetype !== 'INFOGRAPHIC_PUNK_ZINE' &&
@@ -286,6 +288,23 @@ export function renderExtendedInfographicLayout(
         gap: 16px;
         z-index: 22;
       }
+      .pz-photo-frame {
+        position: absolute;
+        right: 54px;
+        bottom: 185px;
+        width: 380px;
+        height: 410px;
+        border: 4px solid ${pink};
+        box-shadow: 8px 8px 0 ${lime};
+        overflow: hidden;
+        z-index: 15;
+      }
+      .pz-photo-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
       .pz-kpi-section {
         border-top: 3px solid ${lime};
         border-bottom: 2px solid ${pink};
@@ -347,6 +366,7 @@ export function renderExtendedInfographicLayout(
 
     const html = `
       <div class="pz-root">
+        ${photo0 ? `<div class="pz-photo-frame"><img src="${photo0}" alt="" /></div>` : ''}
         <div class="pz-masthead">
           <div class="pz-kicker">${esc(copy.kicker || 'LAPORAN DATA & ANALISIS KEBIJAKAN')}</div>
           <div class="pz-title">${esc(headlineText)}</div>
@@ -475,6 +495,24 @@ export function renderExtendedInfographicLayout(
         flex-direction: column;
         gap: 11px;
         z-index: 22;
+      }
+      .he-photo-frame {
+        position: absolute;
+        left: 64px;
+        top: 274px;
+        width: 452px;
+        height: 575px;
+        border: 3px solid ${accentInk};
+        padding: 6px;
+        background: ${isLightPaper ? '#FFFFFF' : '#1E293B'};
+        overflow: hidden;
+        z-index: 15;
+      }
+      .he-photo-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
       }
       .he-kpi-strip {
         display: grid;
@@ -606,6 +644,7 @@ export function renderExtendedInfographicLayout(
 
     const html = `
       <div class="he-root">
+        ${photo0 ? `<div class="he-photo-frame"><img src="${photo0}" alt="" /></div>` : ''}
         <div class="he-top-rubric">
           <span>◈ ${esc(copy.kicker || 'TELAAH DATA & KEBIJAKAN PUBLIK')}</span>
           <span>DOKUMEN ANALISIS TERPADU</span>
@@ -796,6 +835,23 @@ export function renderExtendedInfographicLayout(
         gap: 15px;
         z-index: 22;
       }
+      .ia-photo-frame {
+        position: absolute;
+        left: 54px;
+        bottom: 175px;
+        width: 410px;
+        height: 440px;
+        border: 3px solid ${amber};
+        border-radius: 6px;
+        overflow: hidden;
+        z-index: 15;
+      }
+      .ia-photo-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
       .ia-point {
         border-left: 3.5px solid ${amber};
         padding-left: 14px;
@@ -845,6 +901,7 @@ export function renderExtendedInfographicLayout(
 
     const html = `
       <div class="ia-root">
+        ${photo0 ? `<div class="ia-photo-frame"><img src="${photo0}" alt="" /></div>` : ''}
         <div class="ia-header">
           <div class="ia-kicker">✦ ${esc(copy.kicker || 'ADVOKASI KEBIJAKAN & DATA PUBLIK')}</div>
           <div class="ia-headline">${esc(headlineText)}</div>
@@ -1019,6 +1076,24 @@ export function renderExtendedInfographicLayout(
         gap: 22px;
         z-index: 22;
       }
+      .cm-photo-frame {
+        position: absolute;
+        left: 68px;
+        bottom: 175px;
+        width: 420px;
+        height: 430px;
+        border: 3px solid ${amber};
+        padding: 6px;
+        background: ${isLightPaper ? '#FFFBEB' : '#1C1917'};
+        overflow: hidden;
+        z-index: 15;
+      }
+      .cm-photo-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
       .cm-direct-point {
         border-left: 3.5px solid ${amber};
         padding-left: 14px;
@@ -1084,6 +1159,7 @@ export function renderExtendedInfographicLayout(
 
     const html = `
       <div class="cm-root">
+        ${photo0 ? `<div class="cm-photo-frame"><img src="${photo0}" alt="" /></div>` : ''}
         <div class="cm-header-box">
           <div class="cm-kicker">${esc(copy.kicker || 'DATA LAYANAN PUBLIK • ANALISIS DAERAH')}</div>
           <div class="cm-headline">${esc(headlineText)}</div>
@@ -1211,6 +1287,23 @@ export function renderExtendedInfographicLayout(
         gap: 16px;
         z-index: 22;
       }
+      .rs-photo-frame {
+        position: absolute;
+        left: 54px;
+        top: 340px;
+        width: 480px;
+        height: 480px;
+        border: 4px solid ${orange};
+        border-radius: 8px;
+        overflow: hidden;
+        z-index: 15;
+      }
+      .rs-photo-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
       .rs-kpi-row {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -1305,6 +1398,7 @@ export function renderExtendedInfographicLayout(
 
     const html = `
       <div class="rs-root">
+        ${photo0 ? `<div class="rs-photo-frame"><img src="${photo0}" alt="" /></div>` : ''}
         <div class="rs-headline-box">
           <div class="rs-top-tag">${esc(copy.kicker || 'TELAAH DATA & KEBIJAKAN')}</div>
           <div class="rs-title">${esc(headlineText)}</div>

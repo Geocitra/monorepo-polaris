@@ -7,7 +7,11 @@ import {
   tenantQuotaWallets,
   tenantQuotaTransactions,
 } from '@polaris/database';
-import { QuotaTransactionType, QuotaConsumptionChannel } from '@polaris/shared-types';
+import {
+  QuotaTransactionType,
+  QuotaConsumptionChannel,
+  getCurrentWibWeeklyPeriod,
+} from '@polaris/shared-types';
 import { OpenAIAIEngineAdapter } from '@polaris/ai-engine';
 import { CloudflareR2StorageAdapter } from '@polaris/storage';
 import { StudioGenerationJobPayload } from '../queues/studio.queue.js';
@@ -115,46 +119,71 @@ export class StudioGenerationProcessor {
     const refundAmount = pub.quotaCostDeducted ?? 0;
     if (refundAmount <= 0) return;
 
-    const [wallet] = await db
-      .select()
-      .from(tenantQuotaWallets)
-      .where(eq(tenantQuotaWallets.tenantId, tenantId))
-      .limit(1);
+    await db.transaction(async (tx) => {
+      const [wallet] = await tx
+        .select()
+        .from(tenantQuotaWallets)
+        .where(eq(tenantQuotaWallets.tenantId, tenantId))
+        .for('update')
+        .limit(1);
 
-    if (!wallet) return;
+      if (!wallet) return;
 
-    const newRemaining = Math.min(
-      wallet.totalQuotaAllocated,
-      wallet.remainingQuota + refundAmount
-    );
+      const now = new Date();
+      let resolvedWeeklyPeriod = getCurrentWibWeeklyPeriod(now);
+      let resolvedLedgerId: string | null = null;
+      const [origTx] = await tx
+        .select({
+          weeklyQuotaPeriod: tenantQuotaTransactions.weeklyQuotaPeriod,
+          ledgerId: tenantQuotaTransactions.ledgerId,
+        })
+        .from(tenantQuotaTransactions)
+        .where(eq(tenantQuotaTransactions.publicationId, publicationId))
+        .limit(1);
+      if (origTx?.weeklyQuotaPeriod) {
+        resolvedWeeklyPeriod = origTx.weeklyQuotaPeriod;
+      }
+      if (origTx?.ledgerId) {
+        resolvedLedgerId = origTx.ledgerId;
+      }
 
-    await db
-      .update(tenantQuotaWallets)
-      .set({
-        remainingQuota: newRemaining,
-        updatedAt: new Date(),
-      })
-      .where(eq(tenantQuotaWallets.id, wallet.id));
+      const newRemaining = Math.min(
+        wallet.totalQuotaAllocated,
+        wallet.remainingQuota + refundAmount
+      );
 
-    await db.insert(tenantQuotaTransactions).values({
-      tenantId,
-      publicationId,
-      channel: QuotaConsumptionChannel.WEB_STUDIO,
-      referenceCode: `WEB-${publicationId.slice(0, 8)}`,
-      transactionType: QuotaTransactionType.REFUND_CANCELLED,
-      amountDelta: refundAmount,
-      balanceAfter: newRemaining,
-      notes: `Refund otomatis kegagalan terminal worker BullMQ (PubID: ${publicationId.slice(0, 8)}, +${refundAmount} kuota)`,
+      await tx
+        .update(tenantQuotaWallets)
+        .set({
+          remainingQuota: newRemaining,
+          updatedAt: now,
+        })
+        .where(eq(tenantQuotaWallets.id, wallet.id));
+
+      await tx.insert(tenantQuotaTransactions).values({
+        tenantId,
+        publicationId,
+        ledgerId: resolvedLedgerId,
+        activityType: 'QUOTA_REFUND',
+        channel: QuotaConsumptionChannel.WEB_STUDIO,
+        weeklyQuotaPeriod: resolvedWeeklyPeriod,
+        referenceCode: `WEB-${publicationId.slice(0, 8)}`,
+        transactionType: QuotaTransactionType.REFUND_CANCELLED,
+        amountDelta: refundAmount,
+        balanceAfter: newRemaining,
+        notes: `Refund otomatis kegagalan terminal worker BullMQ (PubID: ${publicationId.slice(0, 8)}, +${refundAmount} kuota)`,
+        createdAt: now,
+      });
+
+      await tx
+        .update(contentPublications)
+        .set({
+          quotaCostDeducted: 0,
+          generationCheckpoints: { ...checkpoints, quotaRefunded: true },
+          updatedAt: now,
+        })
+        .where(eq(contentPublications.id, publicationId));
     });
-
-    await db
-      .update(contentPublications)
-      .set({
-        quotaCostDeducted: 0,
-        generationCheckpoints: { ...checkpoints, quotaRefunded: true },
-        updatedAt: new Date(),
-      })
-      .where(eq(contentPublications.id, publicationId));
 
     console.log(
       `[StudioProcessor] Auto-refund +${refundAmount} kuota berhasil untuk kegagalan terminal PubID ${publicationId}`

@@ -169,6 +169,7 @@ export class StudioFullGenerationHandler {
           member,
           dapilName,
           visualFormat: companionFormat,
+          forcedBlueprintId: data.forcedBlueprintId,
           forcedArchetype: data.forcedArchetype,
           layoutVariant: data.layoutVariant,
           enableImg2ImgPass: data.enableImg2ImgPass,

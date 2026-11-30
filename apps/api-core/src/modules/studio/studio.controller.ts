@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   HttpCode,
   HttpStatus,
   UseGuards
@@ -149,6 +150,13 @@ export class StudioController {
     });
   }
 
+  @Get('templates')
+  @SkipRlsContext()
+  @HttpCode(HttpStatus.OK)
+  async listVisualTemplates(@Query('format') format?: 'poster' | 'infographic') {
+    return await this.studioService.listVisualTemplates(format);
+  }
+
   @Get('jobs/:jobId')
   @HttpCode(HttpStatus.OK)
   async checkJobStatus(
@@ -180,11 +188,22 @@ export class StudioController {
   async regeneratePoster(
     @CurrentTenant() user: AuthenticatedTenantPayload,
     @Param('id') id: string,
-    @Body() dto?: { prompt?: string; visualFormat?: 'poster' | 'infographic'; forcedArchetype?: string }
+    @Body()
+    dto?: {
+      prompt?: string;
+      visualFormat?: 'poster' | 'infographic';
+      forcedBlueprintId?: string;
+      forcedArchetype?: string;
+      layoutVariant?: number;
+      partialRevision?: boolean;
+    }
   ) {
     return await this.studioService.regenerateArticlePoster(user.tenantId, id, dto?.prompt, {
       visualFormat: dto?.visualFormat,
+      forcedBlueprintId: dto?.forcedBlueprintId,
       forcedArchetype: dto?.forcedArchetype,
+      layoutVariant: dto?.layoutVariant,
+      partialRevision: dto?.partialRevision,
     });
   }
 
