@@ -6,7 +6,7 @@ import {
   withTenantContext,
 } from '@polaris/database';
 import { OpenAIAIEngineAdapter } from '@polaris/ai-engine';
-import { CloudflareR2StorageAdapter } from '@polaris/storage';
+import { CloudflareR2StorageAdapter, PosterFooterCompositor } from '@polaris/storage';
 import { AssetType, ContentStatus, isInfographicArchetype } from '@polaris/shared-types';
 import { StudioContextHelper } from '../studio-context.helper.js';
 
@@ -205,14 +205,29 @@ export class StudioPosterSynthesizerService {
         });
       }
 
-      // 4. Gunakan gambar hasil AI langsung apa adanya tanpa text box/layout template.
-      const rawMimeType: string = artCollage.imageMimeType || 'image/png';
+      // 4. Tempelkan strip footer resmi deterministik (nama & dapil/jabatan) di bagian paling bawah via sharp
+      const roleIdentity = StudioContextHelper.resolveSignatureAndHeader(member, dapilName);
+      let posterBuffer: Buffer = artCollage.imageBuffer;
+      let rawMimeType: string = artCollage.imageMimeType || 'image/png';
+      try {
+        const footerApplied = await PosterFooterCompositor.applyOfficialFooter({
+          imageBuffer: artCollage.imageBuffer,
+          mimeType: rawMimeType,
+          authorName: member?.fullName,
+          roleSubtitle: roleIdentity.headerTag || dapilName,
+          accentHex: tenantBrandHex,
+        });
+        posterBuffer = footerApplied.buffer;
+        rawMimeType = footerApplied.mimeType;
+      } catch (footerErr: any) {
+        console.warn(`[StudioVisualSynthesizer] Footer compositor dilewati: ${footerErr?.message}`);
+      }
+
       const rawExt =
         rawMimeType === 'image/webp' ? 'webp' : rawMimeType === 'image/jpeg' ? 'jpg' : 'png';
       const destPath = `${folderPrefix}/${tenantId}/${Date.now()}-${publicationId}.${rawExt}`;
 
-      const posterBuffer: Buffer = artCollage.imageBuffer;
-      const posterSizeBytes: number = artCollage.imageBuffer.length;
+      const posterSizeBytes: number = posterBuffer.length;
       const img2ImgMetadata: Record<string, any> | null = null;
       const criticLogged = false;
       const rawCanvasPublicUrl = '';

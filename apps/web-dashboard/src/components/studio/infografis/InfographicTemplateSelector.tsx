@@ -115,16 +115,6 @@ export const INFOGRAPHIC_TEMPLATES: InfographicTemplateOption[] = [
     paperTone: 'LIGHT',
   },
   {
-    id: 'INFOGRAPHIC_INDIGENOUS_ADVOCACY',
-    number: '10',
-    name: 'Advokasi Budaya Scrapbook',
-    tagline: 'Scrapbook organik serat bumi etnik nusantara & kotak tanya-jawab dialog',
-    accentColor: '#10B981',
-    thumbnailUrl: '/templates/infografis/template-10-indigenous-advocacy.jpg',
-    archetype: 'INFOGRAPHIC_INDIGENOUS_ADVOCACY',
-    paperTone: 'DARK',
-  },
-  {
     id: 'INFOGRAPHIC_CLASSICAL_MONUMENT',
     number: '11',
     name: 'Monumen Pualam Klasik',
