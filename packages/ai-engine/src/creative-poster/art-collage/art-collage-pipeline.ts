@@ -23,12 +23,12 @@ import type { CreativePosterArchetype } from '../types.js';
 import { isInfographicArchetype } from '@polaris/shared-types';
 import {
   ART_COLLAGE_DNA,
-  compileArtCollageImagePrompt,
   pickArtCollageMutation,
   seedFromString,
   synthesizeArtCollageCopy,
 } from './art-collage-director.js';
-import { VisionLayoutLocator } from './vision-layout-locator.js';
+import { DirectPosterPromptBuilder } from '../direct-poster-prompt.builder.js';
+import { anchorFallbackLayout } from './vision-layout-locator.js';
 import type { ArtCollagePosterResult, ArtCollageCopy } from './art-collage.types.js';
 
 const REFERENCE_DIR_CANDIDATES = [
@@ -44,12 +44,27 @@ const REFERENCE_DIR_CANDIDATES = [
   path.resolve(process.cwd(), 'apps/web-dashboard/public/templates/infografis'),
   path.resolve(process.cwd(), '../apps/web-dashboard/public/templates/infografis'),
   path.resolve(process.cwd(), '../../apps/web-dashboard/public/templates/infografis'),
+  path.resolve(process.cwd(), '../../../apps/web-dashboard/public/templates/infografis'),
+  path.resolve(process.cwd(), 'apps/web-dashboard/public/templates/poster'),
+  path.resolve(process.cwd(), '../apps/web-dashboard/public/templates/poster'),
+  path.resolve(process.cwd(), '../../apps/web-dashboard/public/templates/poster'),
+  path.resolve(process.cwd(), '../../../apps/web-dashboard/public/templates/poster'),
 ].filter((d): d is string => !!d);
 
 async function loadStyleReference(
   referenceFile: string
 ): Promise<{ mimeType: string; base64: string } | undefined> {
   if (process.env.POSTER_STYLE_REFERENCE === 'off' || !referenceFile) return undefined;
+  if (/^https?:\/\//i.test(referenceFile)) {
+    try {
+      const res = await fetch(referenceFile);
+      if (res.ok) {
+        const buf = Buffer.from(await res.arrayBuffer());
+        const mimeType = res.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
+        return { mimeType, base64: buf.toString('base64') };
+      }
+    } catch {}
+  }
   for (const dir of REFERENCE_DIR_CANDIDATES) {
     try {
       const buf = await fs.readFile(path.join(dir, referenceFile));
@@ -111,6 +126,9 @@ export class ArtCollagePosterPipeline {
     mustIncludeObjects?: string[];
     userLockedCopy?: Partial<ArtCollageCopy>;
     enableMultiPhotoCollage?: boolean;
+    userStyleReference?: { mimeType: string; base64: string };
+    userName?: string | null;
+    customCopyText?: string | null;
   }): Promise<ArtCollagePosterResult> {
     const blueprint = await PosterBlueprintSelector.selectBestBlueprintAsync({
       topic: params.topic,
@@ -142,110 +160,37 @@ export class ArtCollagePosterPipeline {
 
     const isInfographic = params.isInfographic || isInfographicArchetype(archetype);
 
-    const [synthesizedCopy, styleReference] = await Promise.all([
-      params.reuseCopy
-        ? Promise.resolve(params.reuseCopy)
-        : synthesizeArtCollageCopy({
-          topic: params.topic,
-          groundedContext: params.groundedContextSummary,
-          archetype,
-          tenantId: params.tenantId,
-        }),
-      // Infografis menggambar struktur, kartu, & tipografi 100% deterministik via Chromium.
-      // Jangan kirim gambar referensi infografis berteks ke Gemini agar tidak terjadi kebocoran teks/kotak hantu.
-      isInfographic ? Promise.resolve(undefined) : loadStyleReference(blueprint.referenceFile),
-    ]);
+    const loadedStyleReference = params.userStyleReference
+      ? undefined
+      : await loadStyleReference(blueprint.referenceFile);
+    const styleReference = params.userStyleReference ?? loadedStyleReference;
 
-    const copy: ArtCollageCopy = params.userLockedCopy
-      ? {
-        ...synthesizedCopy,
-        ...params.userLockedCopy,
-        headline: params.userLockedCopy.headline || synthesizedCopy.headline,
-      }
-      : synthesizedCopy;
+    const copy: ArtCollageCopy = params.reuseCopy || {
+      kicker: '',
+      headline: params.topic.slice(0, 120),
+      deck: '',
+      points: [],
+      closingLine: '',
+      visualSubject: params.topic,
+      ...(params.userLockedCopy || {}),
+    };
 
-    const imagePrompt = compileArtCollageImagePrompt({
-      archetype,
-      mutation,
-      visualSubject: copy.visualSubject,
-      withStyleReference: !!styleReference,
-      remedyPrompt: params.remedyPrompt,
-      styleDirection: params.styleDirection,
-      mustIncludeObjects: params.mustIncludeObjects,
+    const imagePrompt = DirectPosterPromptBuilder.build({
+      topic: params.topic,
+      userName: params.userName,
+      customCopyText: params.customCopyText,
+      visualFormat: isInfographic ? 'infographic' : 'poster',
     });
 
     const image = await this.imageAdapter.generateArtCollage({
       prompt: imagePrompt,
-      aspectRatio: '4:5',
+      aspectRatio: '3:4',
       tenantId: params.tenantId,
       styleReference,
     });
 
     const secondaryImageBuffers: Buffer[] = [];
-    const manifestVisualSlots: Array<any> = Array.isArray((blueprint.slotManifest as any)?.visualSlots)
-      ? (blueprint.slotManifest as any).visualSlots.slice(0, 4)
-      : [];
-
-    if (manifestVisualSlots.length > 1) {
-      // Multi-slot paralel (Promise.allSettled, maks 4 slot) dengan fallback ke kanvas utama bila ada slot gagal
-      const slotSettled = await Promise.allSettled(
-        manifestVisualSlots.map((slot) =>
-          this.imageAdapter.generateArtCollage({
-            prompt: `${slot.spatialZonePrompt || 'Clean editorial documentary photograph'} focused on: ${copy.visualSubject}. Full bleed, zero text, zero borders.`,
-            aspectRatio: '4:5',
-            tenantId: params.tenantId,
-            styleReference,
-          })
-        )
-      );
-      for (const item of slotSettled) {
-        if (item.status === 'fulfilled' && item.value?.imageBuffer) {
-          secondaryImageBuffers.push(item.value.imageBuffer);
-        } else {
-          secondaryImageBuffers.push(image.imageBuffer);
-        }
-      }
-    } else if (
-      params.enableMultiPhotoCollage === true &&
-      archetype !== 'INFOGRAPHIC_NARRATIVE_WAVE' &&
-      dna.allowMultiImage &&
-      process.env.CHRONICLE_MULTI_IMAGE !== 'false'
-    ) {
-      try {
-        console.log(
-          `[ArtCollagePipeline] Aturan Multi-Image aktif untuk ${archetype}: men-generate gambar dokumenter tambahan ke-2 via 9Router...`
-        );
-        const secondaryPrompt = [
-          `Create a high-resolution, print-quality 2x2 MULTI-PHOTO ARCHIVAL DOCUMENTARY CONTACT SHEET (vertical 4:5 ratio) showing 4 DIFFERENT supplementary Indonesian field scenes about: ${copy.visualSubject}.`,
-          `Show wide-angle community impact, public infrastructure details, field workers in action, and citizen beneficiaries in Indonesia.`,
-          `Each quadrant must be a clean, realistic documentary photograph separated by thin warm cream borders (#F4EFE6) with ABSOLUTELY ZERO text, zero numbers, and zero labels.`,
-        ].join('\n');
-        const secondaryImage = await this.imageAdapter.generateArtCollage({
-          prompt: secondaryPrompt,
-          aspectRatio: '4:5',
-          tenantId: params.tenantId,
-        });
-        if (secondaryImage?.imageBuffer) {
-          secondaryImageBuffers.push(secondaryImage.imageBuffer);
-          console.log(
-            `[ArtCollagePipeline] Sukses men-generate gambar dokumenter ke-2 untuk ${archetype} (${secondaryImage.imageBuffer.length} bytes).`
-          );
-        }
-      } catch (secErr: any) {
-        console.warn(
-          `[ArtCollagePipeline] Generasi gambar ke-2 opsional dilewati (${secErr?.message}), menggunakan 4 kuadran dari kanvas multi-foto utama.`
-        );
-      }
-    }
-
-    const layout = await VisionLayoutLocator.locate({
-      imageBuffer: image.imageBuffer,
-      mimeType: image.mimeType,
-      anchor: mutation.anchor,
-      paperTone: dna.paperTone,
-      tenantId: params.tenantId,
-      isInfographic,
-    });
+    const layout = anchorFallbackLayout(mutation.anchor, dna.paperTone, isInfographic);
 
     return {
       imageBuffer: image.imageBuffer,

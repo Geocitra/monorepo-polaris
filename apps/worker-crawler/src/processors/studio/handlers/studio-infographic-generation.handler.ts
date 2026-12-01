@@ -46,56 +46,24 @@ export class StudioInfographicGenerationHandler {
       );
 
       // 1. Resolusi profil tokoh & cakupan wilayah
-      const { member, dapilName, targetRegion, resolvedDapilCode } =
+      const { member, dapilName } =
         await StudioContextHelper.resolveMemberAndRegion(tenantId);
 
-      // 2. Bersihkan teks prompt dari prefix teknis
-      let cleanPrompt = (data.topic || '')
+      // 2. Bersihkan teks prompt dari prefix teknis lama jika masih ada
+      const cleanPrompt = (data.topic || '')
         .replace(/^Infografis Publik:\s*/i, '')
         .replace(/^Poster Publik:\s*/i, '')
         .replace(/\.\s*STRICT CONSTRAINT:.*$/i, '')
         .trim();
 
-      if (member?.fullName) {
-        const escapedName = member.fullName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        cleanPrompt = cleanPrompt.replace(new RegExp(`\\b${escapedName}\\b`, 'gi'), '');
-      }
-
-      cleanPrompt = cleanPrompt
-        .replace(/menampilkan\s+[^,.]+(dengan|yang|untuk)/gi, '$1')
-        .replace(/tokoh\s+[^,.]+/gi, '')
-        .replace(/dengan latar belakang/gi, 'berlatar')
-        .replace(/\s{2,}/g, ' ')
-        .trim();
-
-      await StudioContextHelper.emitProgress(
-        tenantId,
-        jobId,
-        28,
-        `Menghimpun konteks data, dokumen lampiran, & referensi untuk ${modeLabel}...`
-      );
-
-      // 3. Unified Grounding (Attachments + External URLs + RAG DB + Berita Wilayah)
-      const groundedContextSummary = await StudioContextHelper.buildStandaloneGroundingContext({
-        tenantId,
-        cleanTopic: cleanPrompt,
-        dapilName,
-        targetRegion,
-        resolvedDapilCode,
-        member,
-        attachments: data.attachments,
-        externalUrls: data.externalUrls,
-        aiEngine,
-      });
-
-      // 4. Sintesis Visual Satu Pintu (Poster atau Infografis)
+      // 3. Sintesis Visual Satu Pintu (Direct Prompt + Referensi Gambar)
       const synthesisResult = await StudioPosterSynthesizerService.synthesizePoster({
         tenantId,
         publicationId,
         jobId,
         topic: cleanPrompt,
+        customCopyText: data.customCopyText,
         articleTitle: data.headline || cleanPrompt,
-        groundedEvidenceText: groundedContextSummary,
         member,
         dapilName,
         visualFormat,

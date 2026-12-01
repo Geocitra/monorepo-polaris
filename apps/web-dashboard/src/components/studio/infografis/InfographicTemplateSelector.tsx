@@ -340,7 +340,7 @@ export function InfographicTemplateSelector({
                 onClick={() => onSelectArchetype(tmpl.id)}
                 disabled={disabled}
                 title={`${tmpl.name} — ${tmpl.tagline}`}
-                className={`group relative aspect-[4/5] w-full rounded-2xl overflow-hidden bg-slate-900 text-left transition-all cursor-pointer ${
+                className={`group relative aspect-[3/4] w-full rounded-2xl overflow-hidden bg-slate-900 text-left transition-all cursor-pointer ${
                   isSelected
                     ? 'ring-2 ring-blue-600 ring-offset-2 dark:ring-offset-slate-900 shadow-md'
                     : 'hover:shadow-md'

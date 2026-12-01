@@ -28,6 +28,8 @@ export function StudioQuotaStatusBar({
   const allocated = quota.totalQuotaAllocated ?? 12;
   const weeklyUsed = quota.weeklyUsed ?? 0;
   const weeklyLimit = quota.weeklyAllowanceLimit ?? 3;
+  const weeklyRemaining = Math.max(0, weeklyLimit - weeklyUsed);
+  const maxEmergencyRuns = Math.floor(remaining / 2);
   const isWeeklyFull = weeklyUsed >= weeklyLimit;
   const isQuotaExhausted = remaining <= 0;
 
@@ -46,7 +48,7 @@ export function StudioQuotaStatusBar({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-              Sisa Kuota Paket
+              Kuota Siap Pakai
             </span>
             <span
               className={`font-black font-mono ${isQuotaExhausted
@@ -54,7 +56,10 @@ export function StudioQuotaStatusBar({
                 : 'text-slate-900 dark:text-white'
                 }`}
             >
-              {remaining} / {allocated} Request
+              {remaining} Kuota
+              {allocated > 0 && remaining <= allocated ? (
+                <span className="text-slate-400 font-semibold"> / {allocated}</span>
+              ) : null}
             </span>
           </div>
         </div>
@@ -73,10 +78,10 @@ export function StudioQuotaStatusBar({
           </div>
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-              Jatah Mingguan (WA &amp; Web)
+              Jatah Reguler Minggu Ini
             </span>
             <span className="font-black font-mono text-slate-900 dark:text-white">
-              {weeklyUsed} / {weeklyLimit} Terpakai
+              {weeklyRemaining} / {weeklyLimit} Tersisa
             </span>
           </div>
         </div>
@@ -120,7 +125,7 @@ export function StudioQuotaStatusBar({
               className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
             />
             <span>
-              Jatah Mingguan Penuh ({weeklyUsed}/{weeklyLimit}) — Gunakan Mode Darurat (-2 Kuota)
+              Jatah Reguler Habis — Gunakan Mode Darurat (-2 Kuota &bull; Maks {maxEmergencyRuns}x dari {remaining} kuota)
             </span>
           </label>
         ) : (

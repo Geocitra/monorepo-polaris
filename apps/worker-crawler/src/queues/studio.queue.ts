@@ -10,6 +10,7 @@ export interface StudioGenerationJobPayload {
   publicationId: string;
   topic: string;
   prompt?: string;
+  customCopyText?: string;
   headline?: string;
   forcedBlueprintId?: string;
   forcedArchetype?: string;

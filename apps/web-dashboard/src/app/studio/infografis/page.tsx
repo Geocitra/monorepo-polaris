@@ -119,12 +119,13 @@ export default function InfografisStudioPage() {
 
   // Prompt Form States
   const [promptInput, setPromptInput] = useState('');
+  const [customCopyText, setCustomCopyText] = useState('');
   const [selectedStyle, setSelectedStyle] = useState<VisualStyle>('infographic');
-  const [selectedAspectRatio, setSelectedAspectRatio] = useState<AspectRatio>('4:5');
+  const [selectedAspectRatio, setSelectedAspectRatio] = useState<AspectRatio>('3:4');
   const [selectedArchetype, setSelectedArchetype] = useState<string>('AUTO');
   const [selectedLayoutVariant, setSelectedLayoutVariant] = useState<number | 'AUTO'>('AUTO');
-  const [includeUserPhoto, setIncludeUserPhoto] = useState(false);
   const [refiningPrompt, setRefiningPrompt] = useState(false);
+  const [generatingCopy, setGeneratingCopy] = useState(false);
 
   // Load sessions from localStorage
   useEffect(() => {
@@ -313,6 +314,41 @@ export default function InfografisStudioPage() {
     }
   }
 
+  // Bantuan AI Menulis Kata-kata Poster berdasarkan Tema / Topik di kolom pertama
+  async function handleGeneratePosterCopy() {
+    const topic = promptInput.trim();
+    if (!topic || generatingCopy) return;
+    setGeneratingCopy(true);
+    try {
+      const res = await ApiClient.request<any>('/studio/refine-prompt', {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: topic,
+          style: 'poster_copy',
+          dapilName: profile?.electoralDistrict?.dapilName,
+          memberName: profile?.fullName,
+        }),
+      });
+
+      if (res?.refinedPrompt) {
+        setCustomCopyText(res.refinedPrompt);
+        toast({
+          type: 'success',
+          title: '✨ Draf Kata-kata Dibuat',
+          description: 'Kata-kata poster berhasil disusun sesuai tema Anda. Silakan edit jika perlu.',
+        });
+      }
+    } catch (err: any) {
+      toast({
+        type: 'error',
+        title: 'Gagal Membuat Kata-kata',
+        description: err.message || 'Silakan coba beberapa saat lagi.',
+      });
+    } finally {
+      setGeneratingCopy(false);
+    }
+  }
+
   // Eksekusi Prompting / Refine
   async function handleAIPromptSubmit(e?: React.FormEvent, customSuggestion?: string) {
     if (e) e.preventDefault();
@@ -327,20 +363,20 @@ export default function InfografisStudioPage() {
     }
 
     const submittedStyle = selectedStyle;
-    const submittedAspectRatio: AspectRatio = '4:5';
+    const submittedAspectRatio: AspectRatio = '3:4';
     const isPosterMode = submittedStyle === 'poster';
     setLoading(true);
     try {
-      const prefix = isPosterMode ? 'Poster Publik' : 'Infografis Publik';
       const res = await ApiClient.request<any>('/studio/generate', {
         method: 'POST',
         body: JSON.stringify({
           taskType: isPosterMode ? 'POSTER_ONLY' : 'INFOGRAPHIC_ONLY',
           visualFormat: isPosterMode ? 'poster' : 'infographic',
-          topic: `${prefix}: ${promptText}. STRICT CONSTRAINT: DO NOT generate any institutional logos, government emblems, regional seals, party logos, coat of arms, badges, or watermark symbols.`,
+          topic: promptText,
+          customCopyText: customCopyText.trim() || undefined,
           comparisonRegion: profile?.electoralDistrict?.dapilName || 'Indonesia',
           generateDallePoster: true,
-          aspectRatio: '4:5',
+          aspectRatio: '3:4',
           style: submittedStyle,
           forcedBlueprintId:
             selectedArchetype &&
@@ -355,8 +391,6 @@ export default function InfografisStudioPage() {
               ? selectedArchetype
               : undefined,
           layoutVariant: selectedLayoutVariant !== 'AUTO' ? selectedLayoutVariant : undefined,
-          enableImg2ImgPass: true,
-          img2ImgDenoisingStrength: 0.18,
           isUrgentOverquota,
         }),
       });
@@ -804,14 +838,17 @@ export default function InfografisStudioPage() {
             loading={loading}
             isUnpaid={isUnpaid}
             hasExistingIteration={Boolean(currentIteration)}
-            includeUserPhoto={includeUserPhoto}
-            onIncludeUserPhotoChange={setIncludeUserPhoto}
             selectedArchetype={selectedArchetype}
             onArchetypeChange={setSelectedArchetype}
             selectedLayoutVariant={selectedLayoutVariant}
             onLayoutVariantChange={setSelectedLayoutVariant}
             onRefinePrompt={handleRefinePrompt}
             refiningPrompt={refiningPrompt}
+            customCopyText={customCopyText}
+            onCustomCopyTextChange={setCustomCopyText}
+            onGenerateCopy={handleGeneratePosterCopy}
+            generatingCopy={generatingCopy}
+            authorName={profile?.fullName}
           />
         </main>
       </div>

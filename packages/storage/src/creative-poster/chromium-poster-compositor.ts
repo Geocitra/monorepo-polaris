@@ -265,6 +265,9 @@ export class ChromiumPosterCompositor {
       archetype !== 'INFOGRAPHIC_CHRONICLE_GRID' &&
       archetype !== 'INFOGRAPHIC_RADIAL_CLOCK';
 
+    const isParametricPoster = !isInfographic && Boolean(params.slotManifest?.slots);
+    const effectiveBlendMode = isParametricPoster ? 'normal' : blendModeUsed;
+
     const bodyBackgroundCss = useCleanPaperBackdrop
       ? getInfographicCleanPaperCss(archetype, isLightPaper)
       : `background-image: url('${bgBase64}');\n      background-size: cover;\n      background-position: center;`;
@@ -299,7 +302,7 @@ export class ChromiumPosterCompositor {
       left: 0;
       width: 1080px;
       height: 1350px;
-      mix-blend-mode: ${blendModeUsed};
+      mix-blend-mode: ${effectiveBlendMode};
       pointer-events: none;
     }
 

@@ -1,18 +1,12 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
-  db,
   contentPublications,
   mediaAssets,
   tenantQuotaLedgers,
-  studioAiCriticLogs,
   withTenantContext,
 } from '@polaris/database';
-import { OpenAIAIEngineAdapter, PosterVisionCritic, VisualBriefParser } from '@polaris/ai-engine';
-import {
-  CloudflareR2StorageAdapter,
-  ChromiumPosterCompositor,
-  PosterAmbientBaker,
-} from '@polaris/storage';
+import { OpenAIAIEngineAdapter } from '@polaris/ai-engine';
+import { CloudflareR2StorageAdapter } from '@polaris/storage';
 import { AssetType, ContentStatus, isInfographicArchetype } from '@polaris/shared-types';
 import { StudioContextHelper } from '../studio-context.helper.js';
 
@@ -21,6 +15,7 @@ export interface SynthesizePosterOptions {
   publicationId: string;
   jobId: string;
   topic: string;
+  customCopyText?: string;
   articleTitle?: string;
   articleExcerpt?: string;
   articleContent?: string;
@@ -49,6 +44,7 @@ export interface SynthesizePosterOptions {
   reuseLayout?: any;
   reuseMutation?: any;
   reuseImagePrompt?: string;
+  userStyleReference?: { mimeType: string; base64: string };
   operatorId?: string;
   channel?: string;
   requestId?: string;
@@ -83,6 +79,7 @@ export class StudioPosterSynthesizerService {
       publicationId,
       jobId,
       topic,
+      customCopyText,
       articleTitle,
       articleExcerpt,
       articleContent,
@@ -104,6 +101,7 @@ export class StudioPosterSynthesizerService {
       reuseLayout,
       reuseMutation,
       reuseImagePrompt,
+      userStyleReference,
       operatorId,
       channel = 'WEB_STUDIO',
       requestId,
@@ -141,23 +139,15 @@ export class StudioPosterSynthesizerService {
         .trim();
 
       const folderPrefix = isInfographic ? 'infographics' : 'posters';
-      const destPath = `${folderPrefix}/${tenantId}/${Date.now()}-${publicationId}.webp`;
 
       if (onProgress) {
         await onProgress(
-          `Merancang komposisi ${visualLabel} berbasis referensi ATM & konteks data...`,
+          `Menghasilkan ${visualLabel} langsung dari prompt pengguna...`,
           45
         );
       }
 
-      // 2b. Ekstraksi preferensi desain user dari prompt (warna, gaya, objek wajib)
-      const parsedBrief = await VisualBriefParser.parse({
-        prompt: cleanTopic,
-        explicitFormat: isInfographic ? 'infographic' : 'poster',
-        tenantId,
-      });
-
-      // 3. AI Art-Collage ATM Canvas & Copy Generator (atau Revisi Parsial di atas rawCanvasUrl)
+      // 3. Direct AI Poster Generation Pipeline
       let artCollage: any = null;
       if (reuseRawCanvasUrl) {
         try {
@@ -166,17 +156,10 @@ export class StudioPosterSynthesizerService {
             const rawBuf = Buffer.from(await rawRes.arrayBuffer());
             if (rawBuf.length > 0) {
               const targetArchetype = (forcedArchetype || reuseArchetype || 'POP_OUT_HERO') as any;
-              const updatedCopy = await aiEngine.synthesizeArtCollageCopyOnly({
-                topic: cleanTopic,
-                groundedContextSummary: cleanContextSummary,
-                archetype: targetArchetype,
-                tenantId,
-              });
               const basePalette = reuseMutation?.palette || {
                 accentHex: tenantBrandHex || '#DC2626',
                 secondaryHex: '#0F172A',
               };
-              const finalPalette = parsedBrief.paletteOverride || basePalette;
               artCollage = {
                 imageBuffer: rawBuf,
                 imageMimeType: 'image/webp',
@@ -186,28 +169,25 @@ export class StudioPosterSynthesizerService {
                 usedStyleReference: false,
                 mutation: {
                   ...(reuseMutation || {}),
-                  palette: finalPalette,
+                  palette: basePalette,
                 },
-                copy: updatedCopy,
+                copy: { headline: cleanTopic.slice(0, 120) },
                 layout: reuseLayout || { textTone: 'DARK' },
                 imagePrompt: reuseImagePrompt || cleanTopic,
                 imageProvider: 'reuse-raw-canvas',
               };
-              console.log(
-                `[StudioVisualSynthesizer] Revisi Parsial: memakai ulang rawCanvasUrl (0 panggilan image AI).`
-              );
             }
           }
         } catch (reuseErr: any) {
           console.warn(
-            `[StudioVisualSynthesizer] Gagal memuat rawCanvasUrl untuk revisi parsial, fallback ke generate baru: ${reuseErr?.message}`
+            `[StudioVisualSynthesizer] Gagal memuat rawCanvasUrl, fallback ke generate baru: ${reuseErr?.message}`
           );
         }
       }
 
       if (!artCollage) {
         console.log(
-          `[StudioVisualSynthesizer] Menjalankan Art-Collage ATM Pipeline (${visualLabel}, isInfographic=${isInfographic})...`
+          `[StudioVisualSynthesizer] Menjalankan Direct Poster Pipeline (${visualLabel}, isInfographic=${isInfographic})...`
         );
         artCollage = await aiEngine.generateArtCollagePoster({
           topic: cleanTopic,
@@ -219,286 +199,37 @@ export class StudioPosterSynthesizerService {
           tenantBrandHex,
           tenantId,
           variationKey: variationKey || `${publicationId}:${jobId}`,
-          paletteOverride: parsedBrief.paletteOverride,
-          styleDirection: parsedBrief.styleDirection,
-          mustIncludeObjects: parsedBrief.mustIncludeObjects,
+          userStyleReference,
+          userName: member?.fullName,
+          customCopyText,
         });
       }
 
-      // 4. Resolusi identitas jabatan, signature, headerTag & varian layout yang konsisten
-      const roleIdentity = StudioContextHelper.resolveSignatureAndHeader(member, dapilName);
-      const chosenVariant =
-        typeof layoutVariant === 'number' ? layoutVariant : Math.floor(Math.random() * 4);
+      // 4. Gunakan gambar hasil AI langsung apa adanya tanpa text box/layout template.
+      const rawMimeType: string = artCollage.imageMimeType || 'image/png';
+      const rawExt =
+        rawMimeType === 'image/webp' ? 'webp' : rawMimeType === 'image/jpeg' ? 'jpg' : 'png';
+      const destPath = `${folderPrefix}/${tenantId}/${Date.now()}-${publicationId}.${rawExt}`;
 
-      if (onProgress) {
-        await onProgress(
-          `Merender tipografi & elemen grafis ${visualLabel} (${artCollage.archetype})...`,
-          68
-        );
-      }
-
-      // 5. Komposisi Chromium HTML/CSS (termasuk secondaryCanvasBuffers untuk multi-cutout)
-      const composed = await ChromiumPosterCompositor.compose({
-        canvasBuffer: artCollage.imageBuffer,
-        secondaryCanvasBuffers: artCollage.secondaryImageBuffers,
-        copy: artCollage.copy,
-        zones: artCollage.layout,
-        palette: {
-          accentHex: artCollage.mutation.palette.accentHex,
-          secondaryHex: artCollage.mutation.palette.secondaryHex,
-        },
-        signature: roleIdentity.signature,
-        headerTag: roleIdentity.headerTag,
-        editionTag: roleIdentity.editionTag,
-        textToneHint: artCollage.layout.textTone,
-        archetype: artCollage.archetype,
-        slotManifest: artCollage.slotManifest,
-        layoutVariant: chosenVariant,
-      });
-
-      let posterBuffer: Buffer = composed.buffer;
-      let posterSizeBytes: number = composed.sizeBytes;
-      let img2ImgMetadata: Record<string, any> | null = null;
-
-      // 6. Img2Img Pass-through / Ambient Texture Baking (hanya aktif jika diminta eksplisit)
-      if (enableImg2ImgPass === true) {
-        if (onProgress) {
-          await onProgress(
-            `Mematangkan pencahayaan ambient & tekstur kertas ${visualLabel}...`,
-            76
-          );
-        }
-
-        try {
-          const sdxlInputBuffer = await PosterAmbientBaker.prepareSdxlInput(posterBuffer);
-          const passResult = await aiEngine.applyImg2ImgPass({
-            imageBuffer: posterBuffer,
-            sdxlInputBuffer,
-            prompt: artCollage.imagePrompt || cleanTopic,
-            denoisingStrength: img2ImgDenoisingStrength || 0.18,
-            archetype: artCollage.archetype,
-            layoutVariant: chosenVariant,
-            copy: artCollage.copy,
-            signature: roleIdentity.signature,
-            headerTag: roleIdentity.headerTag,
-            editionTag: roleIdentity.editionTag,
-            palette: {
-              accentHex: artCollage.mutation.palette.accentHex,
-              secondaryHex: artCollage.mutation.palette.secondaryHex,
-            },
-            tenantId,
-          });
-
-          if (passResult.providerUsed !== 'skipped') {
-            const harmonized = await PosterAmbientBaker.harmonizeDiffusedWithCrispDraft(
-              posterBuffer,
-              passResult.buffer
-            );
-            posterBuffer = harmonized;
-            posterSizeBytes = harmonized.length;
-            img2ImgMetadata = {
-              providerUsed: passResult.providerUsed,
-              denoisingStrength: passResult.denoisingStrengthUsed,
-              durationMs: passResult.durationMs,
-              relayoutPrompt: passResult.compiledRelayoutPrompt,
-            };
-          } else {
-            const baked = await PosterAmbientBaker.bakeAmbientTexture({
-              imageBuffer: posterBuffer,
-              archetype: artCollage.archetype,
-              layoutVariant: chosenVariant,
-              copy: artCollage.copy,
-              signature: roleIdentity.signature,
-              headerTag: roleIdentity.headerTag,
-              editionTag: roleIdentity.editionTag,
-              strength: img2ImgDenoisingStrength || 0.15,
-            });
-            posterBuffer = baked;
-            posterSizeBytes = baked.length;
-            img2ImgMetadata = {
-              providerUsed: 'native-ambient-bake',
-              denoisingStrength: 0.15,
-            };
-          }
-        } catch (img2imgErr: any) {
-          console.warn('[StudioVisualSynthesizer] Img2Img fallback: ' + img2imgErr.message);
-        }
-      }
-
-      // 7. Autonomous AI Vision Critic & Auto-Repair Loop (opt-in via env agar default tetap 1x generate)
-      let criticLogged = false;
-      if (
-        process.env.ENABLE_CRITIC_AUTO_REPAIR === 'true' &&
-        isInfographic &&
-        (artCollage.archetype === 'INFOGRAPHIC_NARRATIVE_WAVE' ||
-          artCollage.archetype === 'INFOGRAPHIC_CHRONICLE_GRID' ||
-          artCollage.archetype === 'INFOGRAPHIC_RADIAL_CLOCK' ||
-          artCollage.archetype === 'INFOGRAPHIC_ADVOCACY_PILLARS')
-      ) {
-        try {
-          if (onProgress) {
-            await onProgress(
-              'AI Multimodal Vision Critic sedang memverifikasi kualitas tata letak...',
-              82
-            );
-          }
-
-          let evalResult = await PosterVisionCritic.evaluatePoster({
-            imageBuffer: posterBuffer,
-            archetype: artCollage.archetype,
-            topic: cleanTopic,
-            copy: artCollage.copy,
-            layoutVariant: chosenVariant,
-            tenantId,
-            operatorId,
-            publicationId,
-            channel,
-            activityType: 'VISION_CRITIC',
-            requestId: requestId || jobId,
-          });
-
-          let beforeImageUrl: string | undefined = undefined;
-          let autoRepaired = false;
-
-          const hasBackgroundStructuralDefects =
-            !evalResult.passed &&
-            (evalResult.checklist.duplicatePieChartDetected ||
-              evalResult.checklist.duplicateKpiDetected ||
-              evalResult.checklist.textWaveOverlapDetected ||
-              evalResult.overallScore < 85);
-
-          if (hasBackgroundStructuralDefects) {
-            if (onProgress) {
-              await onProgress(
-                'Menyempurnakan presisi kanvas dengan kandidat ke-2...',
-                88
-              );
-            }
-
-            try {
-              const beforeUpload = await storageAdapter.uploadBuffer(posterBuffer, {
-                destinationPath: `${folderPrefix}/${tenantId}/critic-candidate1-${Date.now()}-${publicationId}.webp`,
-                contentType: 'image/webp',
-                contentLength: posterBuffer.length,
-              });
-              beforeImageUrl = beforeUpload.publicUrl;
-            } catch {}
-
-            try {
-              const candidate2 = await aiEngine.generateArtCollagePoster({
-                topic: cleanTopic,
-                groundedContextSummary: cleanContextSummary,
-                forcedArchetype: (artCollage.archetype as any) || undefined,
-                isInfographic: true,
-                tenantBrandHex,
-                tenantId,
-                variationKey: `${publicationId}:${jobId}:c2:${Date.now()}`,
-                candidateIndex: 2,
-                remedyPrompt:
-                  evalResult.remedyInstructions ||
-                  'MANDAT PERBAIKAN: Pastikan area ruang negatif bersih 100% dari objek pengganggu dan bebas teks/angka latar belakang.',
-                reuseCopy: artCollage.copy,
-              });
-
-              const composed2 = await ChromiumPosterCompositor.compose({
-                canvasBuffer: candidate2.imageBuffer,
-                secondaryCanvasBuffers: candidate2.secondaryImageBuffers,
-                copy: artCollage.copy,
-                zones: candidate2.layout,
-                palette: {
-                  accentHex: candidate2.mutation.palette.accentHex,
-                  secondaryHex: candidate2.mutation.palette.secondaryHex,
-                },
-                signature: roleIdentity.signature,
-                headerTag: roleIdentity.headerTag,
-                editionTag: roleIdentity.editionTag,
-                textToneHint: candidate2.layout.textTone,
-                archetype: candidate2.archetype,
-                slotManifest: candidate2.slotManifest,
-                layoutVariant: chosenVariant,
-              });
-
-              const evalResult2 = await PosterVisionCritic.evaluatePoster({
-                imageBuffer: composed2.buffer,
-                archetype: candidate2.archetype,
-                topic: cleanTopic,
-                copy: artCollage.copy,
-                layoutVariant: chosenVariant,
-                tenantId,
-                operatorId,
-                publicationId,
-                channel,
-                activityType: 'VISION_CRITIC',
-                requestId: requestId || jobId,
-              });
-
-              if (evalResult2.overallScore >= evalResult.overallScore) {
-                artCollage = candidate2;
-                posterBuffer = composed2.buffer;
-                posterSizeBytes = composed2.sizeBytes;
-                evalResult = evalResult2;
-                autoRepaired = true;
-              }
-            } catch (c2Err: any) {
-              console.warn(`[VisionCritic] Gagal generate kandidat ke-2: ${c2Err?.message}`);
-            }
-          }
-
-          await PosterVisionCritic.recordCriticLog({
-            tenantId,
-            publicationId,
-            jobId: String(jobId),
-            archetype: artCollage.archetype,
-            layoutVariant: chosenVariant,
-            topic: cleanTopic,
-            evalResult,
-            autoRepaired,
-            beforeImageUrl,
-            finalImageUrl: '',
-          });
-          criticLogged = true;
-        } catch (criticErr: any) {
-          console.warn(`[VisionCritic] Evaluasi dilewati: ${criticErr?.message}`);
-        }
-      }
-
-      // 8. Unggah Master Raw Canvas Latar Belakang Bersih (untuk Magic Layers)
-      let rawCanvasPublicUrl = '';
-      if (artCollage.imageBuffer && artCollage.imageBuffer.length > 0) {
-        const rawDestPath = `${folderPrefix}/${tenantId}/raw-canvas-${Date.now()}-${publicationId}.webp`;
-        try {
-          const rawUpload = await storageAdapter.uploadBuffer(artCollage.imageBuffer, {
-            destinationPath: rawDestPath,
-            contentType: 'image/webp',
-            contentLength: artCollage.imageBuffer.length,
-          });
-          rawCanvasPublicUrl = rawUpload.publicUrl;
-        } catch (rawErr: any) {
-          console.warn(`[StudioVisualSynthesizer] Raw canvas R2 upload dilewati: ${rawErr?.message}`);
-        }
-      }
+      const posterBuffer: Buffer = artCollage.imageBuffer;
+      const posterSizeBytes: number = artCollage.imageBuffer.length;
+      const img2ImgMetadata: Record<string, any> | null = null;
+      const criticLogged = false;
+      const rawCanvasPublicUrl = '';
 
       const promptUsedJson = JSON.stringify({
-        engine: 'ART_COLLAGE_CHROMIUM',
-        renderer: 'chromium',
+        engine: 'RAW_USER_PROMPT',
+        renderer: 'gemini-direct',
         visualFormat: isInfographic ? 'infographic' : 'poster',
         img2ImgPass: img2ImgMetadata,
         rawCanvasUrl: rawCanvasPublicUrl || undefined,
-        layoutManifest: composed.layoutManifest,
         blueprintId: artCollage.blueprintId,
         archetype: artCollage.archetype,
-        layoutVariant: chosenVariant,
-        referenceFile: artCollage.referenceFile,
-        usedStyleReference: artCollage.usedStyleReference,
-        mutation: artCollage.mutation,
-        layout: artCollage.layout,
         imagePrompt: artCollage.imagePrompt,
         imageProvider: artCollage.imageProvider,
-        detectedLuminance: composed.detectedLuminance,
-        blendModeUsed: composed.blendModeUsed,
       });
 
-      // 9. Unggah hasil komposit akhir ke Cloudflare R2
+      // 9. Unggah hasil akhir ke Cloudflare R2
       if (onProgress) {
         await onProgress(`Menyimpan hasil akhir ${visualLabel} ke penyimpanan awan...`, 92);
       }
@@ -509,7 +240,7 @@ export class StudioPosterSynthesizerService {
       try {
         const uploadResult = await storageAdapter.uploadBuffer(posterBuffer, {
           destinationPath: destPath,
-          contentType: 'image/webp',
+          contentType: rawMimeType,
           contentLength: posterSizeBytes,
         });
         finalPublicUrl = uploadResult.publicUrl;
@@ -517,14 +248,19 @@ export class StudioPosterSynthesizerService {
         // Retry 1x sebelum melempar error (hindari menulis string base64 raksasa ke kolom URL DB)
         const retryResult = await storageAdapter.uploadBuffer(posterBuffer, {
           destinationPath: destPath,
-          contentType: 'image/webp',
+          contentType: rawMimeType,
           contentLength: posterSizeBytes,
         });
         finalPublicUrl = retryResult.publicUrl;
       }
 
       const targetAssetType = isInfographic ? AssetType.INFOGRAPHIC_PNG : AssetType.DALLE_POSTER;
-      const finalHeadline = artCollage.copy.headline || cleanTopic.slice(0, 80);
+      const rawHeadline = artCollage.copy?.headline || cleanTopic || visualLabel;
+      const headlineChars = Array.from(rawHeadline.trim());
+      const finalHeadline =
+        headlineChars.length <= 255
+          ? headlineChars.join('')
+          : `${headlineChars.slice(0, 252).join('').trimEnd()}...`;
 
       // 10. Transaksi penyimpanan asset, konsistensi relasi DB & ledger
       await withTenantContext(tenantId, async (tx) => {
@@ -544,31 +280,9 @@ export class StudioPosterSynthesizerService {
           r2StorageUrl: finalPublicUrl,
           cdnPublicUrl: finalPublicUrl,
           promptUsed: promptUsedJson,
-          mimeType: 'image/webp',
+          mimeType: rawMimeType,
           fileSizeBytes: finalSizeBytes,
         });
-
-        // Simpan Master Raw Canvas secara konsisten sebagai HEADER_IMAGE untuk Magic Layers
-        if (rawCanvasPublicUrl) {
-          await tx
-            .delete(mediaAssets)
-            .where(
-              and(
-                eq(mediaAssets.publicationId, publicationId),
-                eq(mediaAssets.assetType, AssetType.HEADER_IMAGE)
-              )
-            );
-
-          await tx.insert(mediaAssets).values({
-            publicationId,
-            assetType: AssetType.HEADER_IMAGE,
-            r2StorageUrl: rawCanvasPublicUrl,
-            cdnPublicUrl: rawCanvasPublicUrl,
-            promptUsed: 'MASTER_CLEAN_BACKGROUND_CANVAS',
-            mimeType: 'image/webp',
-            fileSizeBytes: artCollage.imageBuffer.length,
-          });
-        }
 
         // Jika visual standalone (POSTER_ONLY / INFOGRAPHIC_ONLY), perbarui record contentPublications
         if (isStandaloneVisual) {

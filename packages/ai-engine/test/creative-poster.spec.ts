@@ -8,7 +8,7 @@ import { openaiClient } from '../src/client.js';
 
 describe('POLARIS Creative Poster Engine', () => {
   it('harus memuat katalog blueprint pre-analyzed lengkap dengan slot manifest', () => {
-    expect(POSTER_BLUEPRINT_CATALOG.length).toBe(34);
+    expect(POSTER_BLUEPRINT_CATALOG.length).toBe(32);
 
     const streetTemplate = POSTER_BLUEPRINT_CATALOG.find((b) => b.archetype === 'STREET_JOURNALISM');
     expect(streetTemplate).toBeDefined();

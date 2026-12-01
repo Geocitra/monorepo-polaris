@@ -1,4 +1,4 @@
-import type { ChromiumPosterCopy, ChromiumPosterPoint } from './chromium-poster-compositor.js';
+import type { ChromiumPosterCopy, ChromiumPosterPoint } from './compositor-types.js';
 
 function esc(value: unknown): string {
   return String(value ?? '')

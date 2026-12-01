@@ -48,7 +48,7 @@ export class GoogleImagenAdapter {
 
     const preferredModel =
       process.env.GOOGLE_IMAGE_MODEL || 'imagen-3.0-generate-002';
-    const aspectRatio = params.aspectRatio || '4:5';
+    const aspectRatio = params.aspectRatio || '3:4';
 
     const telemetry = AiTelemetryService.startTrace({
       operation: 'google-imagen-generation',
@@ -267,7 +267,7 @@ export class GoogleImagenAdapter {
       this.client = googleGenAiClient;
     }
 
-    const aspectRatio = params.aspectRatio || '4:5';
+    const aspectRatio = params.aspectRatio || '3:4';
     const geminiModel = normalizeGeminiModel(
       process.env.POSTER_COLLAGE_IMAGE_MODEL || 'gemini-3.1-flash-image'
     );
@@ -287,14 +287,7 @@ export class GoogleImagenAdapter {
 
     let usageTokens = { inputTokens: 0, outputTokens: 0 };
 
-    const artCollageGuardrailPrefix = [
-      'CRITICAL TEXTLESS & FULL-BLEED MANDATE: Do NOT render any text, words, letters, signatures, numbers, typography, headings, captions, logos, or watermarks anywhere on this canvas.',
-      'DO NOT draw fake UI boxes, empty frosted glass rectangles, blank flowchart containers, or fake QR codes.',
-      'The artwork MUST be 100% full-bleed edge-to-edge across the entire frame (0,0 to 100%,100%) with ZERO outer mockup margins, ZERO studio desk background, and ZERO perspective frame.',
-      'Follow the exact artistic medium, texture, collage/cutout treatment, color palette, and negative-space clearing specified below:',
-    ].join(' ');
-
-    // Jalur Production: Gemini multimodal image langsung (prompt + referensi gaya opsional)
+    // Prompt dikirim langsung apa adanya sesuai input user tanpa guardrail/system prefix tambahan.
     const tryGemini = async (withReference: boolean) => {
       if (!this.client) {
         throw new Error('[GoogleImagenAdapter] GEMINI_API_KEY tidak tersedia untuk generate art-collage.');
@@ -304,7 +297,7 @@ export class GoogleImagenAdapter {
         parts.push({ inlineData: { mimeType: params.styleReference.mimeType, data: params.styleReference.base64 } });
       }
       parts.push({
-        text: `${artCollageGuardrailPrefix}\n\n${params.prompt}`,
+        text: params.prompt,
       });
       const res = await this.client.models.generateContent({
         model: geminiModel,
@@ -325,10 +318,15 @@ export class GoogleImagenAdapter {
 
       if (isRouterEnabled && routerClient) {
         try {
+          if (params.styleReference) {
+            console.warn(
+              '[GoogleImagenAdapter] Mode 9Router aktif: lampiran gambar styleReference tidak dikirim karena endpoint images.generate hanya menerima prompt teks.'
+            );
+          }
           console.log(`[GoogleImagenAdapter] Render kanvas art-collage via 9Router (${geminiModel})...`);
           const routerRes = await routerClient.images.generate({
             model: geminiModel,
-            prompt: `${artCollageGuardrailPrefix}\n\n${params.prompt}`,
+            prompt: params.prompt,
           });
           const b64 = routerRes.data?.[0]?.b64_json;
           if (b64) {

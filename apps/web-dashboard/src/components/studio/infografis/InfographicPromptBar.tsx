@@ -31,14 +31,17 @@ interface InfographicPromptBarProps {
   loading: boolean;
   isUnpaid: boolean;
   hasExistingIteration: boolean;
-  includeUserPhoto?: boolean;
-  onIncludeUserPhotoChange?: (val: boolean) => void;
   selectedArchetype?: string;
   onArchetypeChange?: (archetypeId: string) => void;
   selectedLayoutVariant?: number | 'AUTO';
   onLayoutVariantChange?: (variant: number | 'AUTO') => void;
   onRefinePrompt?: () => void;
   refiningPrompt?: boolean;
+  customCopyText?: string;
+  onCustomCopyTextChange?: (val: string) => void;
+  onGenerateCopy?: () => void;
+  generatingCopy?: boolean;
+  authorName?: string | null;
 }
 
 const STYLE_OPTIONS = [
@@ -47,22 +50,22 @@ const STYLE_OPTIONS = [
     name: 'Infografis Data',
     icon: BarChart3,
     desc: 'Statistik, perbandingan angka & ringkasan indikator kebijakan',
-    defaultRatio: '4:5' as AspectRatio,
+    defaultRatio: '3:4' as AspectRatio,
   },
   {
     id: 'poster' as VisualStyle,
     name: 'Poster Kebijakan',
     icon: Palette,
     desc: 'Desain poster editorial, headline advokasi publik & tata letak resmi',
-    defaultRatio: '4:5' as AspectRatio,
+    defaultRatio: '3:4' as AspectRatio,
   },
 ];
 
 const SUGGESTIONS = [
-  'Kondisi jalan rusak dan upaya perbaikan PUPR di Sukabumi',
-  'Pemberian bibit padi dan pupuk subsidi bagi kelompok tani',
-  'Alokasi anggaran APBD pendidikan dan beasiswa siswa berprestasi',
-  'Pelayanan kesehatan puskesmas keliling untuk lansia desa',
+  'perkembangan ekonomi daerah subang pada tahun 2026',
+  'kehidupan nelayan di pangandaran dan penguatan ekonomi pesisir',
+  'alokasi anggaran pendidikan dan beasiswa siswa berprestasi',
+  'pelayanan kesehatan puskesmas keliling untuk lansia desa',
 ];
 
 const REVISION_CHIPS = [
@@ -77,7 +80,7 @@ export function InfographicPromptBar({
   onPromptChange,
   selectedStyle,
   onStyleChange,
-  selectedAspectRatio = '4:5',
+  selectedAspectRatio = '3:4',
   onAspectRatioChange,
   onSubmit,
   loading,
@@ -89,10 +92,15 @@ export function InfographicPromptBar({
   onLayoutVariantChange,
   onRefinePrompt,
   refiningPrompt = false,
+  customCopyText = '',
+  onCustomCopyTextChange,
+  onGenerateCopy,
+  generatingCopy = false,
+  authorName,
 }: InfographicPromptBarProps) {
   const handleSelectStyle = (opt: (typeof STYLE_OPTIONS)[number]) => {
     onStyleChange(opt.id);
-    onAspectRatioChange('4:5');
+    onAspectRatioChange('3:4');
     if (onArchetypeChange) {
       onArchetypeChange('AUTO');
     }
@@ -145,12 +153,12 @@ export function InfographicPromptBar({
             })}
           </div>
 
-          {/* INDIKATOR RASIO STANDAR 4:5 PORTRAIT HD */}
+          {/* INDIKATOR RASIO STANDAR 3:4 (A4 PORTRAIT) */}
           <div
             className="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/60 text-[11px] font-mono font-bold text-slate-600 dark:text-slate-300"
-            title="Standar kanvas vertikal resolusi tinggi (1080×1350 px)"
+            title="Standar kanvas vertikal A4 Portrait (rasio 3:4)"
           >
-            <span>Rasio 4:5 HD</span>
+            <span>Rasio 3:4 (A4)</span>
           </div>
         </div>
       </div>
@@ -158,6 +166,14 @@ export function InfographicPromptBar({
       {/* INPUT FORM */}
       <form onSubmit={(e) => onSubmit(e)} className="space-y-3">
         <div className="relative">
+          <div className="flex items-center justify-between gap-2 mb-1.5 px-1">
+            <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+              {hasExistingIteration ? '1. Instruksi Revisi / Tema Baru' : '1. Tema / Topik'}
+            </label>
+            <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
+              Cukup tulis temanya saja (tanpa kata &ldquo;Buatkan poster&rdquo;)
+            </span>
+          </div>
           <div className="relative rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 focus-within:border-blue-600 dark:focus-within:border-blue-500 focus-within:bg-white dark:focus-within:bg-slate-800 transition-all">
             {ghostSuffix && (
               <div
@@ -183,10 +199,8 @@ export function InfographicPromptBar({
               }}
               placeholder={
                 hasExistingIteration
-                  ? `Ketik instruksi revisi (contoh: "Perjelas kutipan headline dan sesuaikan warna aksen...")`
-                  : isPoster
-                    ? `Tuliskan topik poster kebijakan atau aspirasi publik yang ingin dirancang (contoh: "Poster advokasi peningkatan beasiswa santri dan siswa berprestasi di pedesaan...")`
-                    : `Tuliskan ide infografis data atau indikator capaian yang ingin divisualisasikan (contoh: "Infografis pemerataan akses internet di sekolah 3T dengan data alokasi dana desa...")`
+                  ? `Ketik tema atau penyesuaian baru (contoh: "perkembangan ekonomi daerah subang pada tahun 2026")`
+                  : `Tuliskan tema atau topik (contoh: "perkembangan ekonomi daerah subang pada tahun 2026")`
               }
               className="relative z-10 w-full p-4 bg-transparent border-0 text-xs sm:text-sm leading-normal text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none resize-none"
             />
@@ -205,6 +219,60 @@ export function InfographicPromptBar({
               </button>
             )}
           </div>
+
+          {onCustomCopyTextChange && (
+            <div className="mt-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 focus-within:border-blue-600 dark:focus-within:border-blue-500 focus-within:bg-white dark:focus-within:bg-slate-800 transition-all p-3.5 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                  2. Kata-kata Sendiri (Opsional)
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
+                    Kosongkan = AI buatkan otomatis (min. 10 kata)
+                  </span>
+                  {onGenerateCopy && (
+                    <button
+                      type="button"
+                      disabled={loading || generatingCopy || !prompt.trim()}
+                      onClick={onGenerateCopy}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-[10.5px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 disabled:opacity-50 cursor-pointer transition-colors"
+                      title="Buatkan draf kata-kata poster otomatis berdasarkan Tema / Topik di atas"
+                    >
+                      {generatingCopy ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          <span>Menulis...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-3 w-3" />
+                          <span>Bantu Tulis dari Tema</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <textarea
+                rows={2}
+                maxLength={600}
+                value={customCopyText}
+                onChange={(e) => onCustomCopyTextChange(e.target.value)}
+                placeholder="Tulis kata-kata atau kutipan yang ingin dicantumkan di dalam poster..."
+                className="w-full bg-transparent border-0 text-xs sm:text-sm leading-normal text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none resize-none"
+              />
+              <div className="flex items-center gap-1.5 pt-1 text-[10.5px] text-slate-500 dark:text-slate-400">
+                <User className="h-3 w-3 text-blue-500 shrink-0" />
+                {authorName ? (
+                  <span>
+                    Nama di bagian bawah poster: <strong className="text-slate-700 dark:text-slate-200">{authorName}</strong>
+                  </span>
+                ) : (
+                  <span>Nama profil belum diisi (tidak akan dicantumkan di bawah poster)</span>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2">
             <span className="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">
@@ -294,7 +362,7 @@ export function InfographicPromptBar({
         <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Pilih Referensi Desain Poster ({posterTemplates.length || 22} Template 4:5):
+              Pilih Referensi Desain Poster ({posterTemplates.length || 22} Template 3:4):
             </span>
             {selectedArchetype !== 'AUTO' && (
               <button
@@ -311,7 +379,7 @@ export function InfographicPromptBar({
               type="button"
               disabled={loading}
               onClick={() => onArchetypeChange('AUTO')}
-              className={`group relative aspect-[4/5] w-full rounded-2xl overflow-hidden bg-slate-900 text-left transition-all cursor-pointer ${
+              className={`group relative aspect-[3/4] w-full rounded-2xl overflow-hidden bg-slate-900 text-left transition-all cursor-pointer ${
                 (selectedArchetype || 'AUTO') === 'AUTO'
                   ? 'ring-2 ring-blue-600 ring-offset-2 dark:ring-offset-slate-900 shadow-md'
                   : 'hover:opacity-95'
@@ -336,7 +404,7 @@ export function InfographicPromptBar({
                   disabled={loading}
                   onClick={() => onArchetypeChange(tpl.blueprintId)}
                   title={`${tpl.name} — ${tpl.description}`}
-                  className={`group relative aspect-[4/5] w-full rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 text-left transition-all cursor-pointer ${
+                  className={`group relative aspect-[3/4] w-full rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800 text-left transition-all cursor-pointer ${
                     active
                       ? 'ring-2 ring-blue-600 ring-offset-2 dark:ring-offset-slate-900 shadow-md'
                       : 'hover:shadow-md'

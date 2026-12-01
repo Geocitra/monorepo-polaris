@@ -14,6 +14,23 @@ import { redisConnection } from '../../config/redis.connection.js';
 import { StudioAttachmentPipelineService } from './services/studio-attachment-pipeline.service.js';
 
 export class StudioContextHelper {
+  public static extractUserImageReference(
+    attachments?: Array<{ name: string; type: string; base64: string }>
+  ): { mimeType: string; base64: string } | undefined {
+    if (!Array.isArray(attachments) || attachments.length === 0) return undefined;
+    for (const att of attachments) {
+      if (!att?.base64) continue;
+      const isImage =
+        (typeof att.type === "string" && att.type.toLowerCase().startsWith("image/")) ||
+        /\.(png|jpe?g|webp)$/i.test(att.name || "");
+      if (!isImage) continue;
+      const m = att.base64.match(/^data:([^;]+);base64,(.+)$/i);
+      const mimeType = m?.[1] || (att.type?.startsWith("image/") ? att.type : "image/jpeg");
+      const base64 = (m?.[2] || att.base64).trim();
+      if (base64) return { mimeType, base64 };
+    }
+    return undefined;
+  }
   /**
    * Mengambil warna identitas resmi partai politik atau kustomisasi tema portal tenant
    */

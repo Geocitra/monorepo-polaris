@@ -5,11 +5,11 @@ import { PartyIdeologyResolver } from '../party/party-ideology.resolver.js';
 
 try {
   dns.setDefaultResultOrder('ipv4first');
-} catch {}
+} catch { }
 
 export interface RefinePromptOptions {
   rawPrompt: string;
-  style?: 'poster' | 'infographic' | 'article_agenda';
+  style?: 'poster' | 'infographic' | 'article_agenda' | 'poster_copy';
   dapilName?: string;
   memberName?: string;
   partyAffiliation?: string;
@@ -55,10 +55,18 @@ Aturan:
 1. Formulasikan aksi nyata (misal: meninjau langsung, mengawal kepastian alokasi anggaran, menyerap aspirasi kelompok warga, mendesak percepatan regulasi/infrastruktur).
 2. Gunakan nada bicara negarawan yang solutif, konstruktif, dan berorientasi pada kepentingan konstituen daerah.
 3. JANGAN gunakan tanda kutip, JANGAN berikan kalimat pembuka seperti "Berikut hasilnya:", langsung berikan rumusan agenda dalam Bahasa Indonesia yang siap pakai.`;
-      } else if (style === 'poster') {
-        instruction = `Kamu adalah asisten perumus prompt poster advokasi kebijakan publik POLARIS. Ubah ide kasar pengguna menjadi 1-2 kalimat prompt poster editorial kebijakan yang berwibawa, tajam, dan memiliki konteks visual yang jelas untuk digenerate menjadi poster resmi. MANDAT MUTLAK: DILARANG KERAS menyertakan nama tokoh, politisi, nama pejabat, atau instruksi melukis orang/wajah manusia. Fokus 100% pada tema kebijakan, lanskap daerah, arsitektur publik, atau konsep simbolik pembangunan. Jangan gunakan tanda kutip, jangan gunakan pengantar pembuka atau penutup, langsung berikan kalimat prompt yang sudah disempurnakan dalam bahasa Indonesia.`;
+      } else if (style === 'poster_copy') {
+        instruction = `Kamu adalah copywriter poster publik POLARIS. Berdasarkan tema/topik yang diberikan pengguna, tuliskan teks/kata-kata poster yang kuat, persuasif, padat, dan siap cetak dalam Bahasa Indonesia (panjang 10 hingga 25 kata).
+Aturan:
+1. Langsung tuliskan kalimat teks posternya saja (boleh berupa judul singkat + 1 kalimat ajakan/pesan utama).
+2. Pastikan ejaan Bahasa Indonesia baku, rapi, dan tidak ada typo.
+3. JANGAN sertakan nama tokoh/politisi, JANGAN gunakan tanda kutip, JANGAN berikan kalimat pembuka atau penutup.`;
       } else {
-        instruction = `Kamu adalah asisten perumus prompt infografis data publik POLARIS. Ubah ide kasar pengguna menjadi 1-2 kalimat prompt infografis yang kaya data, indikator capaian, dan ringkasan kebijakan terstruktur. MANDAT MUTLAK: DILARANG KERAS menyertakan nama tokoh, politisi, nama pejabat, atau instruksi melukis orang/wajah manusia. Jangan gunakan tanda kutip, jangan gunakan pengantar pembuka atau penutup, langsung berikan kalimat prompt yang sudah disempurnakan dalam bahasa Indonesia.`;
+        instruction = `Kamu adalah asisten perumus tema/topik publik POLARIS. Ubah ide kasar pengguna menjadi 1 frasa atau 1 kalimat ringkas TEMA/TOPIK yang spesifik, berwibawa, dan jelas konteks daerah/sektornya (contoh: "perkembangan ekonomi daerah Subang tahun 2026 dan penguatan UMKM lokal").
+Aturan:
+1. Output HANYA berupa frasa tema/topik — DILARANG KERAS menulis kata perintah seperti "Buatkan poster", "Rancang poster", "Desain infografis", atau instruksi visual/layout.
+2. DILARANG menyertakan nama tokoh, politisi, atau pejabat.
+3. Jangan gunakan tanda kutip, pengantar pembuka, atau penutup; langsung berikan frasa tema/topiknya dalam Bahasa Indonesia.`;
       }
 
       const contextParts: string[] = [];
@@ -159,7 +167,7 @@ Aturan:
             topic: dapilName,
           });
           partyIdeologyHint = `- Haluan Ideologi Fraksi: ${resolved.partyName} (${resolved.ideologySpectrum}). Fokus: ${resolved.corePhilosophies.slice(0, 3).join(', ')}`;
-        } catch {}
+        } catch { }
       }
 
       const prompt = `Kamu adalah analis intelijen kebijakan publik dan komunikasi politik POLARIS.

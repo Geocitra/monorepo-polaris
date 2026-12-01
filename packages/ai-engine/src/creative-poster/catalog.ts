@@ -300,53 +300,6 @@ export const POSTER_BLUEPRINT_CATALOG: PreAnalyzedPosterBlueprint[] = [
   },
 
   // ---------------------------------------------------------------------------
-  // 7. 5 MODERN MODULAR FRAMEWORK CARDS
-  // ---------------------------------------------------------------------------
-  {
-    id: 'TPL-07-MODULAR-CARDS',
-    name: '5 Modern Modular Framework Cards',
-    archetype: 'MODULAR_GRID_CARDS',
-    referenceFile: '5 Modern Font Pairings for Graphic Designers.jpg',
-    description: 'Judul besar di atas ("5 POKOK REKOMENDASI"), diikuti grid 5 kartu bernomor 01-05 dengan foto monokrom multi-crop dan aksen warna tebal.',
-    tags: ['rekomendasi', 'framework', '5-kartu', 'modular', 'modern', 'minimalis'],
-    aspectRatio: '4:5',
-    colorPalette: {
-      primaryAccent: '#DC2626',
-      secondaryAccent: '#F87171',
-      backgroundBase: '#FFFFFF',
-      textColor: '#18181B',
-      subTextColor: '#52525B',
-    },
-    scenePromptHint: 'Minimalist high-contrast architectural and infrastructure panoramic photographic backdrop with ample negative space.',
-    negativeSpaceZone: 'Balanced panoramic composition with generous, uncluttered negative space across the central and lower zones.',
-    slotManifest: {
-      canvas: { width: 1080, height: 1350, aspectRatio: '4:5' },
-      slots: {
-        subjectPhoto: { x: 0.60, y: 0.05, w: 0.35, h: 0.20, anchor: 'top-right' },
-        headlineBlock: { x: 0.06, y: 0.05, w: 0.60, maxLines: 2, fontFamily: 'Anton', fontSizePx: 68, textColor: '#18181B', isUppercase: true },
-        memberIdentity: { x: 0.06, y: 0.92, w: 0.40, nameFontSizePx: 16, titleFontSizePx: 12, nameColor: '#18181B', titleColor: '#DC2626' },
-        officialEmblem: { x: 0.85, y: 0.92, w: 0.10, maxHeightPx: 36, placement: 'bottom-right' },
-      },
-    },
-
-    fixedConstraints: {
-      baseBackgroundTone: 'WARM_PAPER',
-      requiredFontFamilies: {
-        headline: 'Anton',
-        body: 'Plus Jakarta Sans',
-      },
-      imageNegativeAllow: ['banner', 'frame', 'border'],
-      toneSafety: 'ALL_TOPICS',
-    },
-    variationRules: {
-      allowedLayoutVariants: ['TOP_BANNER', 'BOTTOM_ANCHOR', 'EDITORIAL_SPLIT', 'CENTERED_HERO'],
-      allowedHeaderPlacements: ['top', 'bottom', 'center'],
-      allowedCardArrangements: ['stacked', 'horizontal_split', 'single_hero_card', 'grid_compact'],
-      canMutatePalette: true,
-    },
-  },
-
-  // ---------------------------------------------------------------------------
   // 8. AVANT-GARDE EDITORIAL MANIFESTO (DESIGN TRENDS 2026)
   // ---------------------------------------------------------------------------
   {
@@ -1466,53 +1419,6 @@ export const POSTER_BLUEPRINT_CATALOG: PreAnalyzedPosterBlueprint[] = [
     },
     variationRules: {
       allowedLayoutVariants: ['TOP_BANNER', 'EDITORIAL_SPLIT'],
-      allowedHeaderPlacements: ['top'],
-      allowedCardArrangements: ['stacked', 'grid_compact'],
-      canMutatePalette: true,
-    },
-  },
-
-  // ---------------------------------------------------------------------------
-  // 32. INFOGRAFIS 10: ADVOKASI BUDAYA & SCRAPBOOK ORGANIK
-  // ---------------------------------------------------------------------------
-  {
-    id: 'INF-10-INDIGENOUS-ADVOCACY',
-    name: 'Advokasi Budaya & Scrapbook Organik',
-    archetype: 'INFOGRAPHIC_INDIGENOUS_ADVOCACY',
-    referenceFile: 'template-10-indigenous-advocacy.jpg',
-    description: 'Infografis advokasi hak adat dan budaya komunitas nusantara berformat scrapbook organik, tipografi gelembung stiker (bubble sticker), ornamen serat tenun noken, dan kotak tanya-jawab dialog publik.',
-    tags: ['infografis', 'advokasi', 'adat', 'papua', 'nusantara', 'scrapbook', 'organik', 'noken', 'komunitas'],
-    aspectRatio: '4:5',
-    colorPalette: {
-      primaryAccent: '#15803D',
-      secondaryAccent: '#D97706',
-      backgroundBase: '#29180C',
-      textColor: '#FEF3C7',
-      subTextColor: '#FDE68A',
-    },
-    scenePromptHint: 'Rich anthropological documentary photography of Indonesian indigenous culture, traditional tribal headdress, thatched hut village, authentic woven fiber textures (noken), warm golden hour natural lighting, vivid organic earth tones.',
-    negativeSpaceZone: 'Smooth warm earth-toned gradients and thatched textures across the center-right and lower area, tailored for organic dialogue bubbles and advocacy copy.',
-    slotManifest: {
-      canvas: { width: 1080, height: 1350, aspectRatio: '4:5' },
-      slots: {
-        subjectPhoto: { x: 0.65, y: 0.08, w: 0.30, h: 0.28, anchor: 'center' },
-        headlineBlock: { x: 0.08, y: 0.06, w: 0.55, maxLines: 2, fontFamily: 'Anton', fontSizePx: 64, textColor: '#15803D', isUppercase: true },
-        quoteStatement: { x: 0.25, y: 0.35, w: 0.70, fontFamily: 'Plus Jakarta Sans', fontSizePx: 13, textColor: '#FEF3C7' },
-        memberIdentity: { x: 0.15, y: 0.92, w: 0.30, nameFontSizePx: 14, titleFontSizePx: 11, nameColor: '#FEF3C7', titleColor: '#FDE68A' },
-        officialEmblem: { x: 0.05, y: 0.02, w: 0.18, maxHeightPx: 42, placement: 'top-left' },
-      },
-    },
-    fixedConstraints: {
-      baseBackgroundTone: 'DARK',
-      requiredFontFamilies: {
-        headline: 'Anton',
-        body: 'Plus Jakarta Sans',
-      },
-      imageNegativeAllow: ['banner', 'frame', 'border'],
-      toneSafety: 'ALL_TOPICS',
-    },
-    variationRules: {
-      allowedLayoutVariants: ['CENTERED_HERO', 'EDITORIAL_SPLIT'],
       allowedHeaderPlacements: ['top'],
       allowedCardArrangements: ['stacked', 'grid_compact'],
       canMutatePalette: true,

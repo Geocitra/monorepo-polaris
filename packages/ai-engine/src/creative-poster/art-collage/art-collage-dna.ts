@@ -341,6 +341,8 @@ export function compileArtCollageImagePrompt(params: {
   remedyPrompt?: string;
   styleDirection?: string;
   mustIncludeObjects?: string[];
+  blueprintName?: string;
+  blueprintDescription?: string;
 }): string {
   const dna = ART_COLLAGE_DNA[params.archetype];
   const spatial = ANCHOR_SPATIAL_PHRASE[params.mutation.anchor];
@@ -499,9 +501,14 @@ export function compileArtCollageImagePrompt(params: {
     ? 'ATM DESIGN DNA MANDATE (OBSERVE, EMULATE THEME, MODIFY EXECUTION): The attached reference image defines the target Pinterest-grade design aesthetic. EMULATE its artistic medium, print texture, halftone/cutout collage craft, lighting contrast, and graphic mood. MODIFY the subject matter to depict the Indonesian topic below, apply the mutated ink palette, and arrange the spatial clearing as instructed so the result feels like a fresh, original sister-piece from the same art director—never a literal copy, and with zero text.'
     : '';
 
+  const blueprintClause = params.blueprintName
+    ? `Target Poster Template Blueprint: "${params.blueprintName}" — ${params.blueprintDescription || dna.style}. Adapt the composition, framing, and mood specifically to distinguish this template!`
+    : '';
+
   return [
     remedyClause,
     `Create a finished, print-quality graphic poster ARTWORK (vertical 4:5 ratio, 100% full-bleed edge-to-edge) about: ${params.visualSubject}.`,
+    blueprintClause,
     `Artistic Medium & Design DNA: ${dna.style}.`,
     `Mutated Ink Palette (ATM Color Adaptation): Use ${p.accentName} as the dominant graphic accent paired with ${p.secondaryName}, printed on ${p.paperName} surface.`,
     `Subject Treatment: Depict authentic Indonesian scenes, objects, or anonymous everyday citizens/workers matching the topic. Integrate dynamic graphic elements (cutout edges, bold color blocks, light beams, or tactile paper layers) faithful to the style DNA.`,

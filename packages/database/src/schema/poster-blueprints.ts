@@ -13,7 +13,7 @@ export const posterReferenceBlueprints = pgTable(
     archetype: varchar('archetype', { length: 60 }).notNull(),
     description: text('description').notNull(),
     tags: text('tags').array().notNull(),
-    aspectRatio: varchar('aspect_ratio', { length: 10 }).default('4:5').notNull(),
+    aspectRatio: varchar('aspect_ratio', { length: 10 }).default('3:4').notNull(),
     colorPalette: jsonb('color_palette').notNull(),
     scenePromptHint: text('scene_prompt_hint').notNull(),
     negativeSpaceZone: text('negative_space_zone').notNull(),

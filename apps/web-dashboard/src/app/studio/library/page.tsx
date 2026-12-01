@@ -471,7 +471,7 @@ export default function ArticleLibraryPage() {
           initialTitle={magicLayersItem.title}
           initialSubtitle={magicLayersItem.excerpt || ''}
           initialAuthor={profile?.fullName ? `${profile.fullName} • ${profile.partyAffiliation || ''}` : 'POLARIS GOV'}
-          aspectRatio="4:5"
+          aspectRatio="3:4"
           onApplyChanges={async (newImageUrl, layersJson) => {
             setArticles((prev) =>
               prev.map((a) =>

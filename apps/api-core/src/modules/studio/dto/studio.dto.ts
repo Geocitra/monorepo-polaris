@@ -94,6 +94,11 @@ export class GenerateArticleRequestDto {
   enableImg2ImgPass?: boolean;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(600, { message: 'Teks kustom poster maksimal 600 karakter.' })
+  customCopyText?: string;
+
+  @IsOptional()
   @IsNumber()
   img2ImgDenoisingStrength?: number;
 }

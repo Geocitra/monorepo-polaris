@@ -168,7 +168,7 @@ export class StudioService {
     tenantId: string,
     dto: {
       prompt: string;
-      style?: 'poster' | 'infographic' | 'article_agenda';
+      style?: 'poster' | 'infographic' | 'article_agenda' | 'poster_copy';
       dapilName?: string;
       memberName?: string;
       partyAffiliation?: string;

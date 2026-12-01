@@ -94,7 +94,7 @@ export class StudioPosterRegenerationHandler {
         } catch {}
       }
 
-      const usePartialRevision = Boolean(data.partialRevision && previousRawCanvasUrl);
+      const usePartialRevision = false;
 
       const resolvedVisualFormat: 'poster' | 'infographic' =
         job.data.visualFormat === 'infographic' || job.data.style === 'infographic'
@@ -107,41 +107,31 @@ export class StudioPosterRegenerationHandler {
         tenantId,
         jobId,
         40,
-        usePartialRevision
-          ? `Memperbarui teks/warna di atas kanvas tersimpan...`
-          : `Menghasilkan desain ${resolvedVisualFormat === 'infographic' ? 'infografis' : 'poster'} baru...`
+        `Menghasilkan desain ${resolvedVisualFormat === 'infographic' ? 'infografis' : 'poster'} baru...`
       );
 
       const revisionPrompt = job.data.prompt?.trim();
-      const customGroundedEvidence = revisionPrompt
-        ? `[INSTRUKSI KHUSUS PROMPT REVISI DARI OPERATOR / KLIEN]:\n${revisionPrompt}`
-        : undefined;
+      const effectiveTopic = revisionPrompt
+        ? `${article.title} — ${revisionPrompt}`
+        : article.title;
 
       const posterResult = await StudioPosterSynthesizerService.synthesizePoster({
         tenantId,
         publicationId,
         jobId,
-        topic: article.title,
-        articleTitle: article.title,
+        topic: effectiveTopic,
+        customCopyText: job.data.customCopyText,
         articleExcerpt: article.excerpt || undefined,
         articleContent: article.content,
-        groundedEvidenceText: customGroundedEvidence,
         member,
         dapilName,
         visualFormat: resolvedVisualFormat,
-        forcedBlueprintId: job.data.forcedBlueprintId || (usePartialRevision ? lastBlueprintId : undefined),
-        forcedArchetype: job.data.forcedArchetype || (usePartialRevision ? previousArchetype : undefined),
-        excludeBlueprintId: usePartialRevision ? undefined : lastBlueprintId,
+        forcedBlueprintId: job.data.forcedBlueprintId,
+        forcedArchetype: job.data.forcedArchetype,
+        excludeBlueprintId: lastBlueprintId,
         layoutVariant: job.data.layoutVariant,
-        enableImg2ImgPass: data.enableImg2ImgPass,
-        img2ImgDenoisingStrength: data.img2ImgDenoisingStrength,
         variationKey: `${publicationId}:regen:${Date.now()}`,
-        reuseRawCanvasUrl: usePartialRevision ? previousRawCanvasUrl : undefined,
-        reuseBlueprintId: usePartialRevision ? lastBlueprintId : undefined,
-        reuseArchetype: usePartialRevision ? previousArchetype : undefined,
-        reuseLayout: usePartialRevision ? previousLayout : undefined,
-        reuseMutation: usePartialRevision ? previousMutation : undefined,
-        reuseImagePrompt: usePartialRevision ? previousImagePrompt : undefined,
+        userStyleReference: StudioContextHelper.extractUserImageReference(data.attachments),
         operatorId: data.operatorId,
         channel: data.channel || 'WEB_STUDIO',
         requestId: data.requestId || jobId,

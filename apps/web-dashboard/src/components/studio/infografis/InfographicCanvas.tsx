@@ -45,6 +45,7 @@ export function InfographicCanvas({
 }: InfographicCanvasProps) {
   const [copied, setCopied] = useState(false);
   const [showMagicLayers, setShowMagicLayers] = useState(false);
+  const supportsMagicLayers = Boolean(iteration.rawCanvasUrl || iteration.layersData);
 
   function handleCopyImageLink() {
     navigator.clipboard.writeText(iteration.imageUrl);
@@ -177,16 +178,17 @@ export function InfographicCanvas({
 
           {/* AKSI UTAMA: MAGIC LAYERS, UNDUH HD & PUBLIKASI */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            {/* TOMBOL MAGIC LAYERS */}
-            <Button
-              size="md"
-              onClick={() => setShowMagicLayers(true)}
-              className="bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white text-xs font-bold gap-2 shadow-sm cursor-pointer"
-              title="Edit susunan teks, geser elemen, atau pisahkan objek latar belakang (Canva AI Style)"
-            >
-              <Layers className="h-4 w-4 text-purple-200" />
-              <span>✨ Magic Layers</span>
-            </Button>
+            {supportsMagicLayers && (
+              <Button
+                size="md"
+                onClick={() => setShowMagicLayers(true)}
+                className="bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white text-xs font-bold gap-2 shadow-sm cursor-pointer"
+                title="Edit susunan teks, geser elemen, atau pisahkan objek latar belakang (Canva AI Style)"
+              >
+                <Layers className="h-4 w-4 text-purple-200" />
+                <span>✨ Magic Layers</span>
+              </Button>
+            )}
 
             {/* TOMBOL UNDUH HD */}
             <Button
@@ -239,21 +241,22 @@ export function InfographicCanvas({
         </div>
       </div>
 
-      {/* ─── MODAL MAGIC LAYERS (FABRIC.JS CANVAS STUDIO) ─── */}
-      <MagicLayersModal
-        isOpen={showMagicLayers}
-        onClose={() => setShowMagicLayers(false)}
-        imageUrl={iteration.imageUrl}
-        initialTitle={iteration.title}
-        initialSubtitle={iteration.caption || iteration.prompt}
-        initialAuthor={`${authorName} • ${partyAffiliation}`}
-        aspectRatio={iteration.aspectRatio}
-        archetype={iteration.archetype}
-        publicationId={iteration.publicationId}
-        rawCanvasUrl={iteration.rawCanvasUrl}
-        savedLayersJson={iteration.layersData}
-        onApplyChanges={handleApplyMagicLayers}
-      />
+      {supportsMagicLayers && (
+        <MagicLayersModal
+          isOpen={showMagicLayers}
+          onClose={() => setShowMagicLayers(false)}
+          imageUrl={iteration.imageUrl}
+          initialTitle={iteration.title}
+          initialSubtitle={iteration.caption || iteration.prompt}
+          initialAuthor={`${authorName} • ${partyAffiliation}`}
+          aspectRatio={iteration.aspectRatio}
+          archetype={iteration.archetype}
+          publicationId={iteration.publicationId}
+          rawCanvasUrl={iteration.rawCanvasUrl}
+          savedLayersJson={iteration.layersData}
+          onApplyChanges={handleApplyMagicLayers}
+        />
+      )}
     </>
   );
 }

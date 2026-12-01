@@ -346,11 +346,11 @@ export class OpenAIAIEngineAdapter implements ILLMProviderPort {
     if (activeProvider === 'GOOGLE_IMAGEN') {
       try {
         console.log(
-          `[AIEngineAdapter] Menghasilkan kanvas seni Layer 1 via Google Imagen 3 (aspek rasio: ${compiledPrompt.aspectRatio || '4:5'})...`
+          `[AIEngineAdapter] Menghasilkan kanvas seni Layer 1 via Google Imagen 3 (aspek rasio: ${compiledPrompt.aspectRatio || '3:4'})...`
         );
         imageResult = await this.generateGoogleImagen({
           prompt: compiledPrompt.englishPrompt,
-          aspectRatio: (compiledPrompt.aspectRatio as any) || '4:5',
+          aspectRatio: (compiledPrompt.aspectRatio as any) || '3:4',
           tenantId: params.tenantId,
           channel: params.telemetryContext?.channel,
           organizationId: params.telemetryContext?.organizationId,
@@ -373,7 +373,7 @@ export class OpenAIAIEngineAdapter implements ILLMProviderPort {
       );
       imageResult = await this.generateGoogleImagen({
         prompt: compiledPrompt.englishPrompt,
-        aspectRatio: (compiledPrompt.aspectRatio as any) || '4:5',
+        aspectRatio: (compiledPrompt.aspectRatio as any) || '3:4',
         tenantId: params.tenantId,
         channel: params.telemetryContext?.channel,
         organizationId: params.telemetryContext?.organizationId,
@@ -417,6 +417,9 @@ export class OpenAIAIEngineAdapter implements ILLMProviderPort {
     mustIncludeObjects?: string[];
     userLockedCopy?: any;
     enableMultiPhotoCollage?: boolean;
+    userStyleReference?: { mimeType: string; base64: string };
+    userName?: string | null;
+    customCopyText?: string | null;
   }): Promise<ArtCollagePosterResult> {
     return ArtCollagePosterPipeline.generate(params);
   }

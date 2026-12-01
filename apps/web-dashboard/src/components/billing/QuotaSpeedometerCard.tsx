@@ -171,7 +171,10 @@ export function QuotaSpeedometerCard({
                 {remainingQuota}
               </span>
               <span className="text-sm font-bold text-slate-400">
-                / {totalQuotaAllocated} Request Total
+                Kuota Siap Pakai
+                {totalQuotaAllocated > 0 && remainingQuota <= totalQuotaAllocated
+                  ? ` / ${totalQuotaAllocated}`
+                  : ''}
               </span>
             </div>
 
@@ -211,8 +214,14 @@ export function QuotaSpeedometerCard({
 
           <div>
             <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
-              {weeklyUsed} <span className="text-sm font-bold text-slate-400">/ {weeklyAllowanceLimit} Terpakai</span>
+              {Math.max(0, weeklyAllowanceLimit - weeklyUsed)}{' '}
+              <span className="text-sm font-bold text-slate-400">/ {weeklyAllowanceLimit} Tersisa</span>
             </div>
+            {weeklyUsed > 0 && (
+              <div className="text-[11px] font-medium text-slate-400 mt-0.5">
+                Terpakai minggu ini: {weeklyUsed} kuota (termasuk mode darurat jika ada)
+              </div>
+            )}
             <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5">
               <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
               <span>Reset otomatis setiap Senin 00:00 WIB</span>
