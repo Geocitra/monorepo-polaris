@@ -445,8 +445,8 @@ export class CoordinatorChatRequestDto {
   includeNationalAndRegionalRegulations?: boolean;
 
   @IsOptional()
-  @IsIn(['1:1', '4:5', '16:9', '9:16'])
-  imageAspectRatio?: '1:1' | '4:5' | '16:9' | '9:16';
+  @IsIn(['3:4', '1:1', '4:5', '16:9', '9:16'])
+  imageAspectRatio?: '3:4' | '1:1' | '4:5' | '16:9' | '9:16';
 
   @IsOptional()
   @IsString()

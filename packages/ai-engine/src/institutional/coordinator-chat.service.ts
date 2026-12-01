@@ -1,7 +1,6 @@
 import { getTextCompletionClient } from '../client.js';
 import { AiTelemetryService } from '../telemetry/ai-telemetry.service.js';
 import { OpenAIAIEngineAdapter } from '../ai-engine.adapter.js';
-import { VisualBriefParser } from '../creative-poster/visual-brief-parser.js';
 import { TwoStageArticleEngine } from '../two-stage-article.engine.js';
 import { DatahubEmbedderService } from '../datahub/datahub-embedder.service.js';
 import {
@@ -38,7 +37,7 @@ export interface ExecuteCoordinatorChatParams {
   selectedFileIds?: string[];
   includeOrgSharedDocuments?: boolean;
   includeNationalAndRegionalRegulations?: boolean;
-  imageAspectRatio?: '1:1' | '4:5' | '16:9' | '9:16';
+  imageAspectRatio?: '3:4' | '1:1' | '4:5' | '16:9' | '9:16';
   imageArchetype?: CreativePosterArchetype;
   unitSharedNotes?: InstitutionalSharedNoteDto[];
   lkpjContextSummary?: string | null;
@@ -202,7 +201,7 @@ export class InstitutionalCoordinatorChatService {
       selectedFileIds,
       includeOrgSharedDocuments = true,
       includeNationalAndRegionalRegulations = true,
-      imageAspectRatio = '4:5',
+      imageAspectRatio = '3:4',
       imageArchetype,
       unitSharedNotes = [],
       lkpjContextSummary,
@@ -525,7 +524,7 @@ ${legislationContextSummary ? `\n=== RINGKASAN RANCANGAN LEGISLASI AKTIF ===\n${
     activeUnitId: string;
     activeUnitName: string;
     message: string;
-    imageAspectRatio: '1:1' | '4:5' | '16:9' | '9:16';
+    imageAspectRatio: '3:4' | '1:1' | '4:5' | '16:9' | '9:16';
     imageArchetype?: CreativePosterArchetype;
     routedAgents: string[];
   }): Promise<
@@ -543,16 +542,12 @@ ${legislationContextSummary ? `\n=== RINGKASAN RANCANGAN LEGISLASI AKTIF ===\n${
     }
   > {
     const aiAdapter = new OpenAIAIEngineAdapter();
-    const parsedBrief = await VisualBriefParser.parse({
-      prompt: params.message,
-      tenantId: params.tenantId,
-    });
     const isBlueprintId = Boolean(
       params.imageArchetype &&
       (params.imageArchetype.startsWith('TPL-') || params.imageArchetype.startsWith('INF-'))
     );
     const isInfographic =
-      parsedBrief.visualFormat === 'infographic' ||
+      /\b(infografis|grafik|chart|statistik|apbd|lkpj|persen|pilar|timeline)\b/i.test(params.message) ||
       Boolean(params.imageArchetype && (params.imageArchetype.startsWith('INFOGRAPHIC_') || params.imageArchetype.startsWith('INF-')));
 
     const artCollage = await aiAdapter.generateArtCollagePoster({
@@ -562,15 +557,13 @@ ${legislationContextSummary ? `\n=== RINGKASAN RANCANGAN LEGISLASI AKTIF ===\n${
       forcedArchetype: isBlueprintId ? undefined : (params.imageArchetype as any),
       isInfographic,
       tenantId: params.tenantId,
-      paletteOverride: parsedBrief.paletteOverride,
-      styleDirection: parsedBrief.styleDirection,
-      mustIncludeObjects: parsedBrief.mustIncludeObjects,
+      aspectRatio: params.imageAspectRatio,
     });
 
     const fallbackDataUrl = `data:${artCollage.imageMimeType};base64,${artCollage.imageBuffer.toString('base64')}`;
 
     return {
-      assistantMessage: `Berikut visual ${isInfographic ? 'infografis' : 'poster'} **4:5 (1080×1350)** untuk **${params.activeUnitName}** (${params.organizationName}) menggunakan arketipe *${artCollage.archetype}*.\n\n*Judul:* **${artCollage.copy.headline}**`,
+      assistantMessage: `Berikut visual ${isInfographic ? 'infografis' : 'poster'} **${params.imageAspectRatio}** untuk **${params.activeUnitName}** (${params.organizationName}).\n\n*Topik:* **${artCollage.copy.headline}**`,
       routedAgents: params.routedAgents,
       detectedMode: 'IMAGE',
       generatedImageUrl: fallbackDataUrl,

@@ -156,7 +156,7 @@ export function ChatMessageList({
                         <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-300">
                           <span className="inline-flex items-center gap-1.5">
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            <span>{msg.visualStep || 'Menyusun visual 4:5 (1080×1350)...'}</span>
+                            <span>{msg.visualStep || 'Menyusun visual 3:4 (A4)...'}</span>
                           </span>
                           <span>{msg.visualProgress ?? 20}%</span>
                         </div>

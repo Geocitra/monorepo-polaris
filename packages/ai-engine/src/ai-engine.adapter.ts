@@ -420,6 +420,7 @@ export class OpenAIAIEngineAdapter implements ILLMProviderPort {
     userStyleReference?: { mimeType: string; base64: string };
     userName?: string | null;
     customCopyText?: string | null;
+    aspectRatio?: '3:4' | '4:5' | '1:1' | '9:16' | '16:9';
   }): Promise<ArtCollagePosterResult> {
     return ArtCollagePosterPipeline.generate(params);
   }

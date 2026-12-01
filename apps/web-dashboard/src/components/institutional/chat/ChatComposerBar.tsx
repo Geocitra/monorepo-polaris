@@ -115,8 +115,8 @@ interface ChatComposerBarProps {
   onChangeInput: (val: string) => void;
   mode: CoordinatorChatMode;
   onChangeMode: (mode: CoordinatorChatMode) => void;
-  imageAspectRatio: '1:1' | '4:5' | '16:9' | '9:16';
-  onChangeAspectRatio: (ratio: '1:1' | '4:5' | '16:9' | '9:16') => void;
+  imageAspectRatio: '3:4' | '1:1' | '4:5' | '16:9' | '9:16';
+  onChangeAspectRatio: (ratio: '3:4' | '1:1' | '4:5' | '16:9' | '9:16') => void;
   imageArchetype?: CreativePosterArchetype | null;
   onChangeImageArchetype?: (archetype: CreativePosterArchetype | null) => void;
   selectedDocs: InstitutionalScopedDocumentDto[];
@@ -374,7 +374,7 @@ export function ChatComposerBar({
 
               {mode === 'IMAGE' && (
                 <div className="flex items-center gap-1">
-                  {(['1:1', '4:5', '16:9', '9:16'] as const).map((r) => (
+                  {(['3:4', '1:1', '4:5', '16:9', '9:16'] as const).map((r) => (
                     <button
                       key={r}
                       type="button"

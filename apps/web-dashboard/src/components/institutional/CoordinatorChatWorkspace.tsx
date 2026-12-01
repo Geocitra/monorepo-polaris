@@ -72,7 +72,7 @@ export function CoordinatorChatWorkspace({
   const [messages, setMessages] = useState<ChatMessageViewItem[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const [chatMode, setChatMode] = useState<CoordinatorChatMode>('AUTO');
-  const [imageAspectRatio, setImageAspectRatio] = useState<'1:1' | '4:5' | '16:9' | '9:16'>('4:5');
+  const [imageAspectRatio, setImageAspectRatio] = useState<'3:4' | '1:1' | '4:5' | '16:9' | '9:16'>('3:4');
   const [imageArchetype, setImageArchetype] = useState<CreativePosterArchetype | null>(null);
 
   const [sending, setSending] = useState(false);

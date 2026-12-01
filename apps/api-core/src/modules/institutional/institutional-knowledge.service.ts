@@ -19,7 +19,7 @@ import {
   asc,
   sql,
 } from '@polaris/database';
-import { CloudflareR2StorageAdapter, ChromiumPosterCompositor } from '@polaris/storage';
+import { CloudflareR2StorageAdapter, PosterFooterCompositor } from '@polaris/storage';
 import {
   OrganizationUnitType,
   OrganizationMemberRole,
@@ -1079,7 +1079,7 @@ export class InstitutionalKnowledgeService {
           {
             sessionId,
             role: 'assistant',
-            content: 'Sedang menyusun visual 4:5 (1080×1350)...',
+            content: `Sedang menyusun visual ${dto.imageAspectRatio || '3:4'}...`,
             detectedMode: 'IMAGE',
             routedAgents: ['Desainer Visual & Infografis'],
             usedCitations: [],
@@ -1125,7 +1125,7 @@ export class InstitutionalKnowledgeService {
 
       return {
         sessionId,
-        assistantMessage: 'Sedang menyusun visual 4:5 (1080×1350)...',
+        assistantMessage: `Sedang menyusun visual ${dto.imageAspectRatio || '3:4'}...`,
         routedAgents: ['Desainer Visual & Infografis'],
         detectedMode: 'IMAGE',
         generatedImageUrl: null,
@@ -1165,39 +1165,21 @@ export class InstitutionalKnowledgeService {
         includeOrgSharedDocuments: dto.includeOrgSharedDocuments ?? true,
         includeNationalAndRegionalRegulations:
           dto.includeNationalAndRegionalRegulations ?? true,
-        imageAspectRatio: dto.imageAspectRatio || '4:5',
+        imageAspectRatio: dto.imageAspectRatio || '3:4',
         imageArchetype: dto.imageArchetype as any,
         unitSharedNotes: sharedOnlyNotes,
         lkpjContextSummary: lkpjContextSummary || undefined,
         legislationContextSummary: legislationContextSummary || undefined,
       });
 
-      // Komposisi tipografi & elemen grafis via ChromiumPosterCompositor (sama dengan Studio) lalu simpan ke Object Storage
       const artPayload = (chatResult as any)._artCollagePayload;
       if (artPayload?.imageBufferBase64) {
-        try {
-          const composed = await ChromiumPosterCompositor.compose({
-            canvasBuffer: Buffer.from(artPayload.imageBufferBase64, 'base64'),
-            secondaryCanvasBuffers: Array.isArray(artPayload.secondaryImageBuffersBase64)
-              ? artPayload.secondaryImageBuffersBase64.map((b64: string) => Buffer.from(b64, 'base64'))
-              : undefined,
-            copy: artPayload.copy,
-            zones: artPayload.layout,
-            palette: artPayload.palette,
-            signature: `${org.name} • ${unit.name}`,
-            headerTag: unit.name.toUpperCase(),
-            editionTag: org.regionName || 'EDISI INSTANSI',
-            textToneHint: artPayload.textTone,
-            archetype: artPayload.archetype,
-            slotManifest: artPayload.slotManifest,
-          });
-          finalImageUrl = `data:image/webp;base64,${composed.buffer.toString('base64')}`;
-        } catch (composeErr: any) {
-          console.warn(
-            `ChromiumPosterCompositor fallback ke kanvas mentah untuk chat B2B: ${composeErr?.message}`
-          );
-          finalImageUrl = chatResult.generatedImageUrl || null;
-        }
+        finalImageUrl = await this.applyInstitutionalPosterFooter(
+          artPayload,
+          org.name,
+          unit.name,
+          chatResult.generatedImageUrl || null
+        );
         delete (chatResult as any)._artCollagePayload;
       } else {
         finalImageUrl = chatResult.generatedImageUrl || null;
@@ -1370,6 +1352,32 @@ export class InstitutionalKnowledgeService {
     return state;
   }
 
+  private async applyInstitutionalPosterFooter(
+    artPayload: {
+      imageBufferBase64: string;
+      palette?: { accentHex?: string };
+    },
+    orgName: string,
+    unitName: string,
+    fallbackImageUrl: string | null
+  ): Promise<string | null> {
+    try {
+      const footerApplied = await PosterFooterCompositor.applyOfficialFooter({
+        imageBuffer: Buffer.from(artPayload.imageBufferBase64, 'base64'),
+        mimeType: 'image/png',
+        authorName: orgName,
+        roleSubtitle: unitName,
+        accentHex: artPayload.palette?.accentHex,
+      });
+      return `data:${footerApplied.mimeType};base64,${footerApplied.buffer.toString('base64')}`;
+    } catch (footerErr: any) {
+      console.warn(
+        `PosterFooterCompositor fallback ke kanvas mentah untuk chat B2B: ${footerErr?.message}`
+      );
+      return fallbackImageUrl;
+    }
+  }
+
   private async runAsyncChatVisualJob(params: {
     jobKey: string;
     visualJobId: string;
@@ -1410,7 +1418,7 @@ export class InstitutionalKnowledgeService {
         messageId,
         status: 'PROCESSING',
         progress: 40,
-        step: 'Membuat aset visual AI (4:5) & menyusun naskah...',
+        step: `Membuat aset visual AI (${dto.imageAspectRatio || '3:4'}) & menyusun naskah...`,
       });
 
       const chatResult = await InstitutionalCoordinatorChatService.executeCoordinatorChat({
@@ -1434,7 +1442,7 @@ export class InstitutionalKnowledgeService {
         selectedFileIds: dto.selectedFileIds,
         includeOrgSharedDocuments: dto.includeOrgSharedDocuments ?? true,
         includeNationalAndRegionalRegulations: dto.includeNationalAndRegionalRegulations ?? true,
-        imageAspectRatio: '4:5',
+        imageAspectRatio: dto.imageAspectRatio || '3:4',
         imageArchetype: dto.imageArchetype as any,
         unitSharedNotes: sharedOnlyNotes,
         lkpjContextSummary: lkpjContextSummary || undefined,
@@ -1447,34 +1455,18 @@ export class InstitutionalKnowledgeService {
         messageId,
         status: 'PROCESSING',
         progress: 75,
-        step: 'Merender tipografi & layout Chromium (1080×1350)...',
+        step: 'Menyelesaikan visual & strip footer instansi...',
       });
 
       let finalImageUrl: string | null = chatResult.generatedImageUrl || null;
       const artPayload = (chatResult as any)._artCollagePayload;
       if (artPayload?.imageBufferBase64) {
-        try {
-          const composed = await ChromiumPosterCompositor.compose({
-            canvasBuffer: Buffer.from(artPayload.imageBufferBase64, 'base64'),
-            secondaryCanvasBuffers: Array.isArray(artPayload.secondaryImageBuffersBase64)
-              ? artPayload.secondaryImageBuffersBase64.map((b64: string) => Buffer.from(b64, 'base64'))
-              : undefined,
-            copy: artPayload.copy,
-            zones: artPayload.layout,
-            palette: artPayload.palette,
-            signature: `${org.name} • ${unit.name}`,
-            headerTag: unit.name.toUpperCase(),
-            editionTag: org.regionName || 'EDISI INSTANSI',
-            textToneHint: artPayload.textTone,
-            archetype: artPayload.archetype,
-            slotManifest: artPayload.slotManifest,
-          });
-          finalImageUrl = `data:image/webp;base64,${composed.buffer.toString('base64')}`;
-        } catch (composeErr: any) {
-          console.warn(
-            `ChromiumPosterCompositor fallback ke kanvas mentah untuk chat B2B: ${composeErr?.message}`
-          );
-        }
+        finalImageUrl = await this.applyInstitutionalPosterFooter(
+          artPayload,
+          org.name,
+          unit.name,
+          finalImageUrl
+        );
         delete (chatResult as any)._artCollagePayload;
       }
 
@@ -1514,7 +1506,7 @@ export class InstitutionalKnowledgeService {
         messageId,
         status: 'COMPLETED',
         progress: 100,
-        step: 'Visual 4:5 siap!',
+        step: `Visual ${dto.imageAspectRatio || '3:4'} siap!`,
         generatedImageUrl: finalImageUrl,
         assistantMessage: chatResult.assistantMessage,
         linkedActions,

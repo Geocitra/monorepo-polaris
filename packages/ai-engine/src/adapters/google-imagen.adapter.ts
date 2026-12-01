@@ -257,7 +257,7 @@ export class GoogleImagenAdapter {
    */
   public async generateArtCollage(params: {
     prompt: string;
-    aspectRatio?: '4:5' | '1:1' | '9:16' | '3:4';
+    aspectRatio?: '3:4' | '4:5' | '1:1' | '9:16' | '16:9';
     tenantId?: string;
     channel?: string;
     activityType?: string;

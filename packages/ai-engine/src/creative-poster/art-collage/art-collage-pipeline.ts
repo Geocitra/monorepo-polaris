@@ -129,6 +129,7 @@ export class ArtCollagePosterPipeline {
     userStyleReference?: { mimeType: string; base64: string };
     userName?: string | null;
     customCopyText?: string | null;
+    aspectRatio?: '3:4' | '4:5' | '1:1' | '9:16' | '16:9';
   }): Promise<ArtCollagePosterResult> {
     const blueprint = await PosterBlueprintSelector.selectBestBlueprintAsync({
       topic: params.topic,
@@ -184,7 +185,7 @@ export class ArtCollagePosterPipeline {
 
     const image = await this.imageAdapter.generateArtCollage({
       prompt: imagePrompt,
-      aspectRatio: '3:4',
+      aspectRatio: params.aspectRatio || '3:4',
       tenantId: params.tenantId,
       styleReference,
     });
