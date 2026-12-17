@@ -42,6 +42,10 @@ interface InfographicPromptBarProps {
   onGenerateCopy?: () => void;
   generatingCopy?: boolean;
   authorName?: string | null;
+  suggestedTopics?: string[];
+  dapilName?: string | null;
+  activeTopic?: string | null;
+  activeVersionNumber?: number;
 }
 
 const STYLE_OPTIONS = [
@@ -68,12 +72,34 @@ const SUGGESTIONS = [
   'pelayanan kesehatan puskesmas keliling untuk lansia desa',
 ];
 
-const REVISION_CHIPS = [
-  'Buat visual bernuansa pedesaan Jawa Barat',
-  'Perjelas elemen data dan angka statistiknya',
-  'Beri suasana lebih hangat dan ramah warga',
-  'Tingkatkan kesan resmi dan wibawa kebijakan',
-];
+function buildContextualRevisionChips(params: {
+  activeTopic?: string | null;
+  dapilName?: string | null;
+  versionNumber?: number;
+}): string[] {
+  const rawTopic = (params.activeTopic || '').trim();
+  const shortTopic = rawTopic.length > 36 ? `${rawTopic.slice(0, 33).trimEnd()}...` : rawTopic;
+  const region = (params.dapilName || '').trim() || 'daerah';
+
+  const pool = [
+    shortTopic
+      ? `pertajam pesan utama "${shortTopic}" agar lebih singkat dan padat`
+      : `pertajam pesan utama agar lebih singkat dan padat`,
+    `tambahkan sorotan dampak nyata untuk masyarakat ${region}`,
+    `ubah nuansa visual lebih resmi dan berwibawa untuk instansi publik`,
+    `sederhanakan susunan teks agar huruf lebih besar dan jelas di HP`,
+    `berikan sentuhan warna kontras tinggi dengan suasana lebih hangat`,
+    `tonjolkan potensi dan kearifan lokal ${region} dalam ilustrasi`,
+  ];
+
+  const offset = ((params.versionNumber || 1) - 1) % pool.length;
+  return [
+    pool[offset % pool.length],
+    pool[(offset + 1) % pool.length],
+    pool[(offset + 2) % pool.length],
+    pool[(offset + 3) % pool.length],
+  ];
+}
 
 export function InfographicPromptBar({
   prompt,
@@ -97,6 +123,10 @@ export function InfographicPromptBar({
   onGenerateCopy,
   generatingCopy = false,
   authorName,
+  suggestedTopics,
+  dapilName,
+  activeTopic,
+  activeVersionNumber = 1,
 }: InfographicPromptBarProps) {
   const handleSelectStyle = (opt: (typeof STYLE_OPTIONS)[number]) => {
     onStyleChange(opt.id);
@@ -343,7 +373,16 @@ export function InfographicPromptBar({
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {(hasExistingIteration ? REVISION_CHIPS : SUGGESTIONS).map((chip) => (
+            {(hasExistingIteration
+              ? buildContextualRevisionChips({
+                  activeTopic,
+                  dapilName,
+                  versionNumber: activeVersionNumber,
+                })
+              : suggestedTopics && suggestedTopics.length > 0
+                ? suggestedTopics
+                : SUGGESTIONS
+            ).map((chip) => (
               <button
                 key={chip}
                 type="button"

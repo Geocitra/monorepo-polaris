@@ -57,15 +57,6 @@ export const INFOGRAPHIC_TEMPLATES: InfographicTemplateOption[] = [
     tags: ['Statistik', 'Batik', '5 Pilar Aksi'],
   },
   {
-    id: 'INFOGRAPHIC_VISIONARY_TIMELINE',
-    name: 'Garis Waktu Visioner',
-    subtitle: 'Modern Minimalis & Garis Waktu',
-    previewImage: '/templates/infografis/template-05-visionary-milestone-timeline.jpg',
-    archetype: 'INFOGRAPHIC_VISIONARY_TIMELINE',
-    description: 'Gaya monokrom modern dengan kartu frosted glass, kutipan inspiratif, dan pita garis waktu horizontal di bawah.',
-    tags: ['Inovasi', 'Digital', 'Timeline'],
-  },
-  {
     id: 'INFOGRAPHIC_EDITORIAL_COLLAGE',
     name: 'Kolase Zine Risograf',
     subtitle: 'Light & Shadow / Modul Edukasi',

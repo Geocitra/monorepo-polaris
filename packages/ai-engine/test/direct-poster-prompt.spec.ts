@@ -10,7 +10,8 @@ describe('DirectPosterPromptBuilder', () => {
     });
 
     expect(prompt).toContain('Buatkan poster tentang perkembangan ekonomi daerah subang pada tahun 2026');
-    expect(prompt).toContain('3-4 poin singkat maksimal 6-8 kata per poin');
+    expect(prompt).toContain('Gunakan judul besar yang tegas dan poin-poin singkat yang padat');
+    expect(prompt).not.toContain('6-8 kata');
     expect(prompt).toContain('JANGAN menyalin teks, judul, nama font, QR code, logo, atau watermark');
     expect(prompt).toContain('Biarkan area margin paling bawah bersih');
     expect(prompt).not.toContain('Nama Kelompok');

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import Image from 'next/image';
 import { Sparkles, Check, ChevronDown, ChevronUp, Layers, HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useStudioTemplates } from '@/hooks/useStudioTemplates';
 
 export interface InfographicTemplateOption {
   id: string; // 'AUTO' | Archetype key
@@ -62,16 +63,6 @@ export const INFOGRAPHIC_TEMPLATES: InfographicTemplateOption[] = [
     accentColor: '#2563EB',
     thumbnailUrl: '/templates/infografis/template-04-advocacy-data-pillars.jpg',
     archetype: 'INFOGRAPHIC_ADVOCACY_PILLARS',
-    paperTone: 'LIGHT',
-  },
-  {
-    id: 'INFOGRAPHIC_VISIONARY_TIMELINE',
-    number: '05',
-    name: 'Garis Waktu Visioner',
-    tagline: 'Profil modern minimalis monokrom, glassmorphism & pita milestone waktu',
-    accentColor: '#0F172A',
-    thumbnailUrl: '/templates/infografis/template-05-visionary-milestone-timeline.jpg',
-    archetype: 'INFOGRAPHIC_VISIONARY_TIMELINE',
     paperTone: 'LIGHT',
   },
   {
@@ -217,10 +208,46 @@ export function InfographicTemplateSelector({
   disabled = false,
 }: InfographicTemplateSelectorProps) {
   const [isExpanded, setIsExpanded] = useState<boolean>(true);
+  const { templates: remoteInfographics } = useStudioTemplates('infographic');
+
+  const allTemplates = useMemo<InfographicTemplateOption[]>(() => {
+    const normalizeUrl = (u?: string) => {
+      if (!u) return '';
+      try {
+        return decodeURIComponent(u).toLowerCase();
+      } catch {
+        return u.toLowerCase();
+      }
+    };
+    const seenThumbnails = new Set(
+      INFOGRAPHIC_TEMPLATES.map((t) => normalizeUrl(t.thumbnailUrl)).filter(Boolean)
+    );
+    const seenArchetypes = new Set(
+      INFOGRAPHIC_TEMPLATES.map((t) => t.archetype).filter(Boolean)
+    );
+    const extras: InfographicTemplateOption[] = remoteInfographics
+      .filter(
+        (r) =>
+          r.thumbnailUrl &&
+          !seenThumbnails.has(normalizeUrl(r.thumbnailUrl)) &&
+          (!seenArchetypes.has(r.archetype) || /^INF-(1[3-9]|[2-9]\d)/.test(r.blueprintId))
+      )
+      .map((r, idx) => ({
+        id: r.blueprintId,
+        number: String(INFOGRAPHIC_TEMPLATES.length + idx).padStart(2, '0'),
+        name: r.name,
+        tagline: r.description,
+        accentColor: '#2563EB',
+        thumbnailUrl: r.thumbnailUrl,
+        archetype: r.archetype,
+        paperTone: 'LIGHT',
+      }));
+    return [...INFOGRAPHIC_TEMPLATES, ...extras];
+  }, [remoteInfographics]);
 
   const activeOption =
-    INFOGRAPHIC_TEMPLATES.find((t) => t.id === selectedArchetype) ||
-    INFOGRAPHIC_TEMPLATES[0];
+    allTemplates.find((t) => t.id === selectedArchetype) ||
+    allTemplates[0];
 
   const currentArchetypeKey = activeOption.archetype || selectedArchetype;
   const layoutSpecs =
@@ -238,7 +265,7 @@ export function InfographicTemplateSelector({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                Template Desain Infografis (12 Referensi)
+                Template Desain Infografis ({Math.max(0, allTemplates.length - 1)} Referensi)
               </span>
               <span className="inline-flex items-center rounded-full bg-blue-100 dark:bg-blue-950/80 px-2 py-0.5 text-[10px] font-black text-blue-700 dark:text-blue-300">
                 {activeOption.number ? `Template ${activeOption.number}` : 'AI Otomatis'}
@@ -273,7 +300,7 @@ export function InfographicTemplateSelector({
       {/* HORIZONTAL CAROUSEL PREVIEW KETIKA COLLAPSED */}
       {!isExpanded && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700">
-          {INFOGRAPHIC_TEMPLATES.map((tmpl) => {
+          {allTemplates.map((tmpl) => {
             const isSelected = tmpl.id === selectedArchetype;
             return (
               <button
@@ -321,7 +348,7 @@ export function InfographicTemplateSelector({
       {/* GRID EXPANDED MINIMALIS: KARTU FULL-BLEED DENGAN LABEL OVERLAY */}
       {isExpanded && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 pt-2">
-          {INFOGRAPHIC_TEMPLATES.map((tmpl) => {
+          {allTemplates.map((tmpl) => {
             const isSelected = tmpl.id === selectedArchetype;
             return (
               <button

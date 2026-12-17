@@ -126,44 +126,114 @@ export default function InfografisStudioPage() {
   const [selectedLayoutVariant, setSelectedLayoutVariant] = useState<number | 'AUTO'>('AUTO');
   const [refiningPrompt, setRefiningPrompt] = useState(false);
   const [generatingCopy, setGeneratingCopy] = useState(false);
+  const [suggestedTopics, setSuggestedTopics] = useState<string[]>([]);
 
-  // Load sessions from localStorage
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setSessions(parsed);
-          sessionsRef.current = parsed;
-          setActiveSessionId(parsed[0].id);
-          activeSessionIdRef.current = parsed[0].id;
-        }
-      }
-    } catch {
-      // fallback to seed
-    }
-  }, []);
+  const [storageKey, setStorageKey] = useState<string>(STORAGE_KEY);
 
-  // Save sessions to localStorage
-  function persistSessions(newSessions: InfographicSession[]) {
+  // Save sessions to localStorage (scoped per akun login)
+  function persistSessions(newSessions: InfographicSession[], overrideKey?: string) {
     sessionsRef.current = newSessions;
     setSessions(newSessions);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(newSessions));
+      localStorage.setItem(overrideKey || storageKey, JSON.stringify(newSessions));
     } catch {
       // ignore
     }
   }
 
-  // Load user profile & billing status
+  // Load user profile, billing status, dan riwayat poster/infografis dari database akun login
   useEffect(() => {
     async function loadData() {
       try {
-        const p = await ApiClient.request<any>('/auth/me');
-        const b = await ApiClient.request<any>('/billing/status').catch(() => null);
+        const [p, b, dbArticles] = await Promise.all([
+          ApiClient.request<any>('/auth/me'),
+          ApiClient.request<any>('/billing/status').catch(() => null),
+          ApiClient.request<any[]>('/studio/articles').catch(() => []),
+        ]);
         setProfile(p);
         setBilling(b);
+
+        if (b?.subscriptionStatus === 'ACTIVE') {
+          ApiClient.request<{ topics?: string[] }>('/studio/trending-topics')
+            .then((trendRes) => {
+              if (Array.isArray(trendRes?.topics) && trendRes.topics.length > 0) {
+                setSuggestedTopics(trendRes.topics);
+              }
+            })
+            .catch(() => null);
+        }
+
+        const accountId = p?.tenantId || p?.id || 'default';
+        const scopedKey = `${STORAGE_KEY}_${accountId}`;
+        setStorageKey(scopedKey);
+
+        let localSessions: InfographicSession[] = [];
+        try {
+          const raw =
+            localStorage.getItem(scopedKey) ||
+            localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              localSessions = parsed.filter(
+                (s) => s?.id && s.id !== 'session-internet-desa' && s.id !== 'session-pertanian-subang'
+              );
+            }
+          }
+        } catch {
+          // ignore parse error
+        }
+
+        const knownPubIds = new Set<string>();
+        for (const s of localSessions) {
+          for (const it of s.iterations || []) {
+            if (it.publicationId) knownPubIds.add(it.publicationId);
+          }
+        }
+
+        const dbVisualItems = Array.isArray(dbArticles)
+          ? dbArticles.filter((item) => item?.contentType === 'INFOGRAPHIC' && item?.thumbnailUrl)
+          : [];
+
+        const dbSessions: InfographicSession[] = dbVisualItems
+          .filter((item) => !knownPubIds.has(item.id))
+          .map((item) => {
+            const iterId = `iter-db-${item.id}`;
+            const fmt: VisualStyle = item.visualFormat === 'poster' ? 'poster' : 'infographic';
+            return {
+              id: `session-db-${item.id}`,
+              title: item.title || 'Visual Tersimpan',
+              createdAt: item.createdAt || new Date().toISOString(),
+              updatedAt: item.createdAt || new Date().toISOString(),
+              activeIterationId: iterId,
+              iterations: [
+                {
+                  id: iterId,
+                  versionNumber: 1,
+                  timestamp: item.createdAt || new Date().toISOString(),
+                  prompt: item.title || '',
+                  imageUrl: item.thumbnailUrl,
+                  caption: item.excerpt || item.title || '',
+                  title: item.title || 'Visual Tersimpan',
+                  style: fmt,
+                  aspectRatio: '3:4',
+                  source: 'INITIAL',
+                  publicationId: item.id,
+                  published: item.status === 'PUBLISHED',
+                },
+              ],
+            };
+          });
+
+        const merged = [...localSessions, ...dbSessions].sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+
+        if (merged.length > 0) {
+          persistSessions(merged, scopedKey);
+          setActiveSessionId(merged[0].id);
+          activeSessionIdRef.current = merged[0].id;
+        }
       } catch {
         router.push('/login');
       }
@@ -849,6 +919,10 @@ export default function InfografisStudioPage() {
             onGenerateCopy={handleGeneratePosterCopy}
             generatingCopy={generatingCopy}
             authorName={profile?.fullName}
+            suggestedTopics={suggestedTopics}
+            dapilName={profile?.electoralDistrict?.dapilName}
+            activeTopic={currentIteration?.title || currentSession?.title}
+            activeVersionNumber={currentIteration?.versionNumber || 1}
           />
         </main>
       </div>

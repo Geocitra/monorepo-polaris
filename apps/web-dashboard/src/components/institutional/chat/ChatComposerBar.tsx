@@ -50,12 +50,6 @@ const B2B_VISUAL_TEMPLATES: Array<{
       previewUrl: '/templates/infografis/template-01-red-wave-narrative.jpg',
     },
     {
-      archetype: 'INFOGRAPHIC_VISIONARY_TIMELINE',
-      label: 'Linimasa Strategis',
-      tag: 'Infografis',
-      previewUrl: '/templates/infografis/template-05-visionary-milestone-timeline.jpg',
-    },
-    {
       archetype: 'INFOGRAPHIC_RADIAL_CLOCK',
       label: 'Infografis Radial',
       tag: 'Infografis',

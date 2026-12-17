@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { eq, and, desc, sql, gte, or, isNotNull, inArray } from 'drizzle-orm';
 import {
   db,
@@ -11,6 +11,7 @@ import {
 } from '@polaris/database';
 import { PolicySector } from '@polaris/shared-types';
 import { PromptRefinerService } from '@polaris/ai-engine';
+import { RedisService } from '../../redis/redis.service.js';
 
 function normalizeRegionAlias(region: string): string {
   return region
@@ -41,6 +42,10 @@ function resolvePolicySectors(interests: string[], commissionName: string | null
 
 @Injectable()
 export class StudioRadarService {
+  private static readonly TRENDING_TOPICS_TTL_SECONDS = 12 * 60 * 60; // 12 jam
+
+  constructor(@Optional() private readonly redisService?: RedisService) {}
+
   async getMorningBriefing(tenantId: string) {
     const [member] = await db
       .select({
@@ -331,6 +336,25 @@ export class StudioRadarService {
       ? member.personalCoverage
       : dapil?.regencyCoverage || [];
 
+    const cacheKey = `studio:trending-topics:${tenantId}:${normalizeRegionAlias(dapilName) || 'dapil'}:${normalizeRegionAlias(member.commissionName || 'all') || 'all'}`;
+    if (this.redisService) {
+      try {
+        const cached = await this.redisService.getJson<{
+          dapilName: string;
+          memberName: string;
+          partyAffiliation: string | null;
+          commissionName: string | null;
+          issueInterests: string[];
+          topics: string[];
+        }>(cacheKey);
+        if (cached && Array.isArray(cached.topics) && cached.topics.length > 0) {
+          return cached;
+        }
+      } catch {
+        // graceful degradation ke DB + Gemini
+      }
+    }
+
     // Ambil berita daerah & nasional terkini sebagai sinyal grounding AI
     let recentHeadlines: string[] = [];
     try {
@@ -372,7 +396,7 @@ export class StudioRadarService {
       tenantId,
     });
 
-    return {
+    const result = {
       dapilName,
       memberName: member.fullName,
       partyAffiliation: member.party || null,
@@ -380,5 +404,19 @@ export class StudioRadarService {
       issueInterests: member.issueInterests || [],
       topics,
     };
+
+    if (this.redisService && Array.isArray(topics) && topics.length > 0) {
+      try {
+        await this.redisService.setJson(
+          cacheKey,
+          result,
+          StudioRadarService.TRENDING_TOPICS_TTL_SECONDS
+        );
+      } catch {
+        // abaikan kegagalan penulisan cache
+      }
+    }
+
+    return result;
   }
 }
