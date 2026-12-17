@@ -244,6 +244,11 @@ export class AdminApiClient {
           }
         } catch { }
       }
+    } else {
+      const hasCookie = document.cookie.includes('polaris_admin_session=');
+      if (!hasCookie) {
+        document.cookie = `polaris_admin_session=${encodeURIComponent(token)}; path=/; max-age=${this.ADMIN_SESSION_DURATION_SEC}; SameSite=Lax`;
+      }
     }
 
     return token && token.trim().length > 0 ? token : null;
@@ -360,7 +365,13 @@ export class AdminApiClient {
     if (!response.ok) {
       if (response.status === 401 && typeof window !== 'undefined') {
         this.logout();
-        window.location.href = '/superadmin/login';
+        const isLoginFlow =
+          window.location.pathname === '/superadmin/login' ||
+          endpoint.startsWith('/admin/auth/login') ||
+          endpoint.startsWith('/admin/auth/otp/');
+        if (!isLoginFlow) {
+          window.location.href = '/superadmin/login';
+        }
       } else if (response.status === 403 && typeof window !== 'undefined') {
         const user = this.getUser();
         if (user?.role === 'CONTENT_OPERATOR' || user?.role === 'SUPPORT_OPERATOR') {
@@ -370,8 +381,11 @@ export class AdminApiClient {
             window.location.href = '/operator';
           }
         } else {
-          // Hanya logout jika berada di area superadmin
-          if (window.location.pathname.startsWith('/superadmin')) {
+          // Hanya logout jika berada di area superadmin (kecuali halaman login agar pesan error tetap tampil)
+          if (
+            window.location.pathname.startsWith('/superadmin') &&
+            window.location.pathname !== '/superadmin/login'
+          ) {
             this.logout();
             window.location.href = '/superadmin/login';
           }
@@ -408,7 +422,9 @@ export class AdminApiClient {
     if (!response.ok) {
       if (response.status === 401 && typeof window !== 'undefined') {
         this.logout();
-        window.location.href = '/superadmin/login';
+        if (window.location.pathname !== '/superadmin/login') {
+          window.location.href = '/superadmin/login';
+        }
       }
       const message = ApiClient['normalizeErrorMessage'](data, response.status);
       throw new Error(message);
